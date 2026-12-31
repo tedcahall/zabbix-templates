@@ -1,3 +1,22 @@
+# Ubiquiti UniFi Dream Machine Pro Max by SNMP
+#
+# Author:    Ted Cahall
+# License:   MIT, see the LICENSE file
+# Source:    https://github.com/tedcahall/zabbix-templates
+# Requires:  Zabbix 8.0 or newer. Older versions will not import this file.
+# Tested on: UDM Pro Max, UniFi OS 6.0.19
+#
+# How to use:
+# 1. Turn on SNMP on the device. We use SNMP v3.
+# 2. In Zabbix, go to Data collection > Templates > Import and choose this file.
+# 3. Add an SNMP interface to the device's host, with the same SNMP login.
+# 4. Link this template to the host. Data is collected once a minute.
+# 5. Set {$UDM.CPU.CORES} to the number of CPU cores in your device (default 4).
+# 6. Alerts are off when you import. Check the limits in the macros,
+#    then turn on the ones you want.
+#
+# SNMP only: no scripts, nothing to install on the Zabbix server.
+
 zabbix_export:
   version: '8.0'
   template_groups:
