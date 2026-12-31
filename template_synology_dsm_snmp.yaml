@@ -1,0 +1,1917 @@
+# Synology DSM NAS by SNMP
+#
+# Author:    Ted Cahall
+# License:   MIT, see the LICENSE file
+# Source:    https://github.com/tedcahall/zabbix-templates
+# Requires:  Zabbix 8.0 or newer. Older versions will not import this file.
+# Tested on: DS1515 (DSM 7.1), DS1517+ (DSM 7.1 and 7.2), DS1522+ (DSM 7.4)
+#
+# How to use:
+# 1. Turn on SNMP in DSM: Control Panel > Terminal & SNMP. We use SNMP v3.
+# 2. In Zabbix, go to Data collection > Templates > Import and choose this file.
+# 3. Add an SNMP interface to the NAS's host, with the same SNMP login.
+# 4. Link this template to the host. Data is collected once a minute,
+#    and drive SMART values every 15 minutes.
+# 5. Set {$SYNO.CPU.CORES} to the number of CPU threads in your NAS (default 4).
+# 6. Alerts are off when you import. Check the limits in the macros,
+#    then turn on the ones you want.
+#
+# SNMP only: no scripts, nothing to install on the Zabbix server.
+
+zabbix_export:
+  version: '8.0'
+  template_groups:
+    - uuid: 36bff6c29af64692839d077febfc7079
+      name: 'Templates/Network devices'
+  templates:
+    - uuid: 45326be1f5654bc480d3e93520da58d2
+      template: 'Synology DSM NAS by SNMP'
+      name: 'Synology DSM NAS by SNMP'
+      description: |
+        Synology NAS units by SNMP v3 or v2c. No scripts.
+        System, fan and power status, DSM version and updates, CPU, memory, every drive (health, temperature, activity, SMART values), volumes (status, space, activity), network ports, connected users, NFS and, when a UPS is connected by USB, its battery, load and time left.
+        Tested on a DS1515 (DSM 7.1), DS1517+ (DSM 7.1 and 7.2) and DS1522+ (DSM 7.4), on Zabbix 8.0. Turn SNMP on in DSM (Control Panel > Terminal & SNMP).
+        SMART values are read every 15 minutes, everything else every minute.
+        Triggers come disabled: check the limits in the macros, then enable the ones you want.
+      groups:
+        - name: 'Templates/Network devices'
+      items:
+        - uuid: 5ecee451c00c4ed7b6f8496f4d459aba
+          name: 'CPU: waiting for drives'
+          type: DEPENDENT
+          key: syno.cpu.iowait
+          value_type: FLOAT
+          units: '%'
+          description: 'Share of all cores, from the tick counters (100 per second per core).'
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.2021.11.54.0
+                - '0'
+            - type: CHANGE_PER_SECOND
+            - type: JAVASCRIPT
+              parameters:
+                - 'return Math.min(100, value / {$SYNO.CPU.CORES});'
+          master_item:
+            key: syno.walk.system
+          tags:
+            - tag: component
+              value: cpu
+        - uuid: a3c7984dfed44e20b1699916fc952e94
+          name: 'CPU: low-priority programs'
+          type: DEPENDENT
+          key: syno.cpu.nice
+          value_type: FLOAT
+          units: '%'
+          description: 'Share of all cores, from the tick counters (100 per second per core).'
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.2021.11.51.0
+                - '0'
+            - type: CHANGE_PER_SECOND
+            - type: JAVASCRIPT
+              parameters:
+                - 'return Math.min(100, value / {$SYNO.CPU.CORES});'
+          master_item:
+            key: syno.walk.system
+          tags:
+            - tag: component
+              value: cpu
+        - uuid: 616936c4f36941988dc1f38f99a7add1
+          name: 'CPU: system'
+          type: DEPENDENT
+          key: syno.cpu.system
+          value_type: FLOAT
+          units: '%'
+          description: 'Share of all cores, from the tick counters (100 per second per core).'
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.2021.11.52.0
+                - '0'
+            - type: CHANGE_PER_SECOND
+            - type: JAVASCRIPT
+              parameters:
+                - 'return Math.min(100, value / {$SYNO.CPU.CORES});'
+          master_item:
+            key: syno.walk.system
+          tags:
+            - tag: component
+              value: cpu
+        - uuid: 9bace4a6630144d1adc96ccb36f759d9
+          name: 'CPU: user programs'
+          type: DEPENDENT
+          key: syno.cpu.user
+          value_type: FLOAT
+          units: '%'
+          description: 'Share of all cores, from the tick counters (100 per second per core).'
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.2021.11.50.0
+                - '0'
+            - type: CHANGE_PER_SECOND
+            - type: JAVASCRIPT
+              parameters:
+                - 'return Math.min(100, value / {$SYNO.CPU.CORES});'
+          master_item:
+            key: syno.walk.system
+          tags:
+            - tag: component
+              value: cpu
+        - uuid: a75523280a414aef836e7f4ac95fea84
+          name: 'CPU: total used'
+          type: CALCULATED
+          key: syno.cpu.util
+          value_type: FLOAT
+          units: '%'
+          params: last(//syno.cpu.user)+last(//syno.cpu.nice)+last(//syno.cpu.system)+last(//syno.cpu.iowait)
+          description: 'All work plus time spent waiting for drives. Added up from the parts: the idle counter is not exact enough on these units.'
+          tags:
+            - tag: component
+              value: cpu
+          triggers:
+            - uuid: 4d8c44f3bf5e4c19997d04d67a6590e8
+              expression: 'min(/Synology DSM NAS by SNMP/syno.cpu.util,15m)>{$SYNO.CPU.WARN}'
+              name: 'Synology: CPU above {$SYNO.CPU.WARN}% for 15 minutes'
+              status: DISABLED
+              priority: WARNING
+              tags:
+                - tag: component
+                  value: health
+        - uuid: 5762d55d73724261b7eca24d1b084e40
+          name: 'Drives: bad sectors, all drives'
+          type: CALCULATED
+          key: syno.disk.badsectors
+          value_type: FLOAT
+          params: 'sum(last_foreach(//syno.disk.bad[*]))'
+          description: 'DSM''s own count.'
+          tags:
+            - tag: component
+              value: drive
+        - uuid: faef0cd99e2f444bae5419393fa1c56e
+          name: 'Drives: SMART error count, all drives'
+          type: CALCULATED
+          key: syno.disk.errors
+          value_type: FLOAT
+          params: 'sum(last_foreach(//syno.smart[*,5]))+sum(last_foreach(//syno.smart[*,187]))+sum(last_foreach(//syno.smart[*,197]))+sum(last_foreach(//syno.smart[*,198]))'
+          description: 'Reallocated, pending, uncorrectable and reported errors added up. 0 is what you want.'
+          tags:
+            - tag: component
+              value: drive
+          triggers:
+            - uuid: c741d726e8734690b989ab9b50476277
+              expression: 'change(/Synology DSM NAS by SNMP/syno.disk.errors)>0'
+              name: 'Synology: SMART errors went up'
+              status: DISABLED
+              priority: AVERAGE
+              tags:
+                - tag: component
+                  value: health
+        - uuid: d8b74fa8d0724edb8bb6511193103886
+          name: 'Drives: hottest'
+          type: CALCULATED
+          key: syno.disk.hottest
+          value_type: FLOAT
+          units: °C
+          params: 'max(last_foreach(//syno.disk.temp[*]))'
+          tags:
+            - tag: component
+              value: drive
+        - uuid: 32d4a981da764e23b779946044952f39
+          name: 'Drives: longest running'
+          type: CALCULATED
+          key: syno.disk.oldest
+          value_type: FLOAT
+          units: '!years'
+          params: 'max(last_foreach(//syno.smart[*,9]))/8766'
+          description: 'Power-on hours of the oldest drive, in years.'
+          tags:
+            - tag: component
+              value: drive
+        - uuid: 1c3628acfc344baaac0b95c0911e4ea0
+          name: 'Drives: worst health'
+          type: CALCULATED
+          key: syno.disk.worst
+          value_type: FLOAT
+          params: 'max(last_foreach(//syno.disk.health[*]))'
+          description: '1 = healthy, 2 = warning, 3 = critical, 4 = failing.'
+          valuemap:
+            name: 'Synology drive health'
+          tags:
+            - tag: component
+              value: drive
+        - uuid: 9ab426b595894a5f94e2ecf29487c77a
+          name: 'CPU fan status'
+          type: DEPENDENT
+          key: syno.fan.cpu
+          valuemap:
+            name: 'Synology state'
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.6574.1.4.2.0
+                - '0'
+          master_item:
+            key: syno.walk.system
+          tags:
+            - tag: component
+              value: system
+        - uuid: 525a2c0759884f29b1bb6e556a5732b2
+          name: 'System fan status'
+          type: DEPENDENT
+          key: syno.fan.system
+          valuemap:
+            name: 'Synology state'
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.6574.1.4.1.0
+                - '0'
+          master_item:
+            key: syno.walk.system
+          tags:
+            - tag: component
+              value: system
+        - uuid: 55b216441ac64af0b9051fa3dd2d20f2
+          name: 'Hardware: worst of system, power supply and fans'
+          type: CALCULATED
+          key: syno.hw.worst
+          value_type: FLOAT
+          params: 'max(last(//syno.status),last(//syno.power),last(//syno.fan.system),last(//syno.fan.cpu))'
+          description: '1 = all normal, 2 = something has failed.'
+          valuemap:
+            name: 'Synology state'
+          tags:
+            - tag: component
+              value: system
+        - uuid: 02e3c798381d4bb4b7e132ae981e575a
+          name: 'Load average, 1 min'
+          type: DEPENDENT
+          key: syno.load1
+          value_type: FLOAT
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.2021.10.1.3.1
+                - '0'
+          master_item:
+            key: syno.walk.system
+          tags:
+            - tag: component
+              value: cpu
+        - uuid: b442099a612a449ebf63b220d3cabf7a
+          name: 'Load average, 5 min'
+          type: DEPENDENT
+          key: syno.load5
+          value_type: FLOAT
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.2021.10.1.3.2
+                - '0'
+          master_item:
+            key: syno.walk.system
+          tags:
+            - tag: component
+              value: cpu
+        - uuid: ede04ab5faaf415691c7da678cae0e89
+          name: 'Load average, 15 min'
+          type: DEPENDENT
+          key: syno.load15
+          value_type: FLOAT
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.2021.10.1.3.3
+                - '0'
+          master_item:
+            key: syno.walk.system
+          tags:
+            - tag: component
+              value: cpu
+        - uuid: 11a8b700356f4b42b698c527fcfc8568
+          name: 'Memory: buffers'
+          type: DEPENDENT
+          key: syno.mem.buffers
+          units: B
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.2021.4.14.0
+                - '0'
+            - type: MULTIPLIER
+              parameters:
+                - '1024'
+          master_item:
+            key: syno.walk.system
+          tags:
+            - tag: component
+              value: memory
+        - uuid: b71bbc01a8a04c878807071c75a6503f
+          name: 'Memory: cached'
+          type: DEPENDENT
+          key: syno.mem.cached
+          units: B
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.2021.4.15.0
+                - '0'
+            - type: MULTIPLIER
+              parameters:
+                - '1024'
+          master_item:
+            key: syno.walk.system
+          tags:
+            - tag: component
+              value: memory
+        - uuid: c784b83a5d664dccb997e0a5be514774
+          name: 'Memory: free'
+          type: DEPENDENT
+          key: syno.mem.free
+          units: B
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.2021.4.6.0
+                - '0'
+            - type: MULTIPLIER
+              parameters:
+                - '1024'
+          master_item:
+            key: syno.walk.system
+          tags:
+            - tag: component
+              value: memory
+        - uuid: 9092fe0c5cea4ee6af6f66f865dec66b
+          name: 'Memory: shared'
+          type: DEPENDENT
+          key: syno.mem.shared
+          units: B
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.2021.4.13.0
+                - '0'
+            - type: MULTIPLIER
+              parameters:
+                - '1024'
+          master_item:
+            key: syno.walk.system
+          tags:
+            - tag: component
+              value: memory
+        - uuid: 90b76ab834514254a7a9dd11333fb205
+          name: 'Memory: total'
+          type: DEPENDENT
+          key: syno.mem.total
+          units: B
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.2021.4.5.0
+                - '0'
+            - type: MULTIPLIER
+              parameters:
+                - '1024'
+          master_item:
+            key: syno.walk.system
+          tags:
+            - tag: component
+              value: memory
+        - uuid: b5b89a0e34f447e38b0d227954d51706
+          name: 'Memory: used by programs'
+          type: CALCULATED
+          key: syno.mem.used
+          value_type: FLOAT
+          units: B
+          params: last(//syno.mem.total)-last(//syno.mem.free)-last(//syno.mem.buffers)-last(//syno.mem.cached)+last(//syno.mem.shared)
+          description: 'Leaves out cache and buffers, which DSM gives back when programs need them.'
+          tags:
+            - tag: component
+              value: memory
+        - uuid: 1883def159cf40debc341407eac8dd3b
+          name: 'Memory: used, %'
+          type: CALCULATED
+          key: syno.mem.util
+          value_type: FLOAT
+          units: '%'
+          params: '100*last(//syno.mem.used)/last(//syno.mem.total)'
+          tags:
+            - tag: component
+              value: memory
+          triggers:
+            - uuid: 2c56adcb4bd342eba768f2062fa5f556
+              expression: 'min(/Synology DSM NAS by SNMP/syno.mem.util,15m)>{$SYNO.MEM.WARN}'
+              name: 'Synology: memory above {$SYNO.MEM.WARN}% for 15 minutes'
+              status: DISABLED
+              priority: WARNING
+              tags:
+                - tag: component
+                  value: health
+        - uuid: cb8cad6f1c26474a8f8cbb5869be93e7
+          name: Model
+          type: DEPENDENT
+          key: syno.model
+          value_type: CHAR
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.6574.1.5.1.0
+                - '0'
+          master_item:
+            key: syno.walk.system
+          tags:
+            - tag: component
+              value: system
+        - uuid: fb68568b569e48e8a3ba1fa6e14f877b
+          name: 'Network: received, all ports'
+          type: CALCULATED
+          key: syno.net.in
+          value_type: FLOAT
+          units: bps
+          params: 'sum(last_foreach(//syno.port.in[*]))'
+          tags:
+            - tag: component
+              value: network
+        - uuid: 6ae6003656354b788589da43298eb840
+          name: 'Network: sent, all ports'
+          type: CALCULATED
+          key: syno.net.out
+          value_type: FLOAT
+          units: bps
+          params: 'sum(last_foreach(//syno.port.out[*]))'
+          tags:
+            - tag: component
+              value: network
+        - uuid: d1cb6635159c4f4e9bf2aa939e535b79
+          name: 'Power supply status'
+          type: DEPENDENT
+          key: syno.power
+          valuemap:
+            name: 'Synology state'
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.6574.1.3.0
+                - '0'
+          master_item:
+            key: syno.walk.system
+          tags:
+            - tag: component
+              value: system
+          triggers:
+            - uuid: 1d6fb8a7753449f3bd3bdfa2e9bc48e2
+              expression: 'last(/Synology DSM NAS by SNMP/syno.power)=2'
+              name: 'Synology: power supply has failed'
+              status: DISABLED
+              priority: HIGH
+              tags:
+                - tag: component
+                  value: health
+        - uuid: 0f74b5ef8caa4019be91fcd20c487e2d
+          name: 'Running processes'
+          type: DEPENDENT
+          key: syno.processes
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.2.1.25.1.6.0
+                - '0'
+          master_item:
+            key: syno.walk.system
+          tags:
+            - tag: component
+              value: system
+        - uuid: 43d58dc811324dbb80bbd2ba2ba0c942
+          name: 'System status'
+          type: DEPENDENT
+          key: syno.status
+          valuemap:
+            name: 'Synology state'
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.6574.1.1.0
+                - '0'
+          master_item:
+            key: syno.walk.system
+          tags:
+            - tag: component
+              value: system
+          triggers:
+            - uuid: d5dd77b784644eeda1fa0fafe9bd048b
+              expression: 'last(/Synology DSM NAS by SNMP/syno.status)=2'
+              name: 'Synology: system partition has failed'
+              status: DISABLED
+              priority: HIGH
+              tags:
+                - tag: component
+                  value: health
+        - uuid: 1379869cf6ac4da3a9d0642296e8f6fb
+          name: 'Swap: free'
+          type: DEPENDENT
+          key: syno.swap.free
+          units: B
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.2021.4.4.0
+                - '0'
+            - type: MULTIPLIER
+              parameters:
+                - '1024'
+          master_item:
+            key: syno.walk.system
+          tags:
+            - tag: component
+              value: memory
+        - uuid: d31743a2d8214a7f9500dc925f4ec8f2
+          name: 'Swap: total'
+          type: DEPENDENT
+          key: syno.swap.total
+          units: B
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.2021.4.3.0
+                - '0'
+            - type: MULTIPLIER
+              parameters:
+                - '1024'
+          master_item:
+            key: syno.walk.system
+          tags:
+            - tag: component
+              value: memory
+        - uuid: 376c61c3f2834a699874516d096329d7
+          name: 'Swap: used'
+          type: CALCULATED
+          key: syno.swap.used
+          value_type: FLOAT
+          units: B
+          params: last(//syno.swap.total)-last(//syno.swap.free)
+          tags:
+            - tag: component
+              value: memory
+        - uuid: c66a125deddd4d30a9807ab2cd1b4804
+          name: 'TCP connections open'
+          type: DEPENDENT
+          key: syno.tcp.established
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.2.1.6.9.0
+                - '0'
+          master_item:
+            key: syno.walk.net
+          tags:
+            - tag: component
+              value: network
+        - uuid: d2a447b40d384cd18e05e05a0d1ace4f
+          name: 'TCP segments received'
+          type: DEPENDENT
+          key: syno.tcp.in
+          value_type: FLOAT
+          units: /s
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.2.1.6.10.0
+                - '0'
+            - type: CHANGE_PER_SECOND
+          master_item:
+            key: syno.walk.net
+          tags:
+            - tag: component
+              value: network
+        - uuid: c7c060db201749d184cb3a9448aa33f1
+          name: 'TCP segments sent'
+          type: DEPENDENT
+          key: syno.tcp.out
+          value_type: FLOAT
+          units: /s
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.2.1.6.11.0
+                - '0'
+            - type: CHANGE_PER_SECOND
+          master_item:
+            key: syno.walk.net
+          tags:
+            - tag: component
+              value: network
+        - uuid: a0ff37695de748d08871796f37cc6981
+          name: 'TCP segments sent again'
+          type: DEPENDENT
+          key: syno.tcp.retrans
+          value_type: FLOAT
+          units: /s
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.2.1.6.12.0
+                - '0'
+            - type: CHANGE_PER_SECOND
+          master_item:
+            key: syno.walk.net
+          tags:
+            - tag: component
+              value: network
+        - uuid: aeff31c97f9444d5b170e86364af3fa8
+          name: 'Temperature inside the NAS'
+          type: DEPENDENT
+          key: syno.temp
+          value_type: FLOAT
+          units: °C
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.6574.1.2.0
+                - '0'
+          master_item:
+            key: syno.walk.system
+          tags:
+            - tag: component
+              value: temperature
+        - uuid: 3cfdba3abbec435cbb5a6b1f47b929f7
+          name: 'DSM update'
+          type: DEPENDENT
+          key: syno.upgrade
+          valuemap:
+            name: 'Synology DSM update'
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.6574.1.5.4.0
+                - '0'
+          master_item:
+            key: syno.walk.system
+          tags:
+            - tag: component
+              value: system
+          triggers:
+            - uuid: 883c0087430344d3a7aa72ac2e3a4dc3
+              expression: 'last(/Synology DSM NAS by SNMP/syno.upgrade)=1'
+              name: 'Synology: a DSM update is available'
+              status: DISABLED
+              priority: INFO
+              tags:
+                - tag: component
+                  value: health
+        - uuid: 55ac673e99aa47d48ffb89542576ea2d
+          name: Uptime
+          type: DEPENDENT
+          key: syno.uptime
+          units: uptime
+          description: 'Time since the NAS itself started.'
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.2.1.25.1.1.0
+                - '0'
+            - type: JAVASCRIPT
+              parameters:
+                - 'var m = value.match(/\((\d+)\)/); return Math.floor((m ? m[1] : value) / 100);'
+          master_item:
+            key: syno.walk.system
+          tags:
+            - tag: component
+              value: system
+        - uuid: b5def3c6105b4a49b7cda79d9176ae7f
+          name: 'DSM version'
+          type: DEPENDENT
+          key: syno.version
+          value_type: CHAR
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.6574.1.5.3.0
+                - '0'
+          master_item:
+            key: syno.walk.system
+          tags:
+            - tag: component
+              value: system
+        - uuid: f1ff222af23549e586afb5c26c53fe37
+          name: 'Volumes: worst status'
+          type: CALCULATED
+          key: syno.volume.worst
+          value_type: FLOAT
+          params: 'max(last_foreach(//syno.volume.status[*]))'
+          description: '1 = normal. See the value map for the rest.'
+          valuemap:
+            name: 'Synology volume status'
+          tags:
+            - tag: component
+              value: volume
+        - uuid: 6b07a9c9bac74a4f94608258389cd957
+          name: 'SNMP walk: ports, connections, NFS'
+          type: SNMP_AGENT
+          snmp_oid: 'walk[1.3.6.1.2.1.2.2.1.8,1.3.6.1.2.1.2.2.1.13,1.3.6.1.2.1.2.2.1.14,1.3.6.1.2.1.2.2.1.19,1.3.6.1.2.1.2.2.1.20,1.3.6.1.2.1.31.1.1.1.1,1.3.6.1.2.1.31.1.1.1.6,1.3.6.1.2.1.31.1.1.1.10,1.3.6.1.2.1.31.1.1.1.15,1.3.6.1.2.1.6.9,1.3.6.1.2.1.6.10,1.3.6.1.2.1.6.11,1.3.6.1.2.1.6.12,1.3.6.1.4.1.6574.6.1.1,1.3.6.1.4.1.6574.107.1.1]'
+          key: syno.walk.net
+          history: '0'
+          value_type: TEXT
+          tags:
+            - tag: component
+              value: raw
+        - uuid: d2ca8b644b454ca3b0710050ab7cf4e8
+          name: 'SNMP walk: drive SMART values'
+          type: SNMP_AGENT
+          snmp_oid: 'walk[1.3.6.1.4.1.6574.5.1.1.2,1.3.6.1.4.1.6574.5.1.1.3,1.3.6.1.4.1.6574.5.1.1.4,1.3.6.1.4.1.6574.5.1.1.5,1.3.6.1.4.1.6574.5.1.1.6,1.3.6.1.4.1.6574.5.1.1.7,1.3.6.1.4.1.6574.5.1.1.8,1.3.6.1.4.1.6574.5.1.1.9]'
+          key: syno.walk.smart
+          delay: 15m
+          history: '0'
+          value_type: TEXT
+          tags:
+            - tag: component
+              value: raw
+        - uuid: 7097ae2dde654c2c9ea86daaa52ad0f2
+          name: 'SNMP walk: drives and volumes'
+          type: SNMP_AGENT
+          snmp_oid: 'walk[1.3.6.1.4.1.6574.2.1.1,1.3.6.1.4.1.6574.3.1.1,1.3.6.1.4.1.6574.101.1.1,1.3.6.1.4.1.6574.102.1.1]'
+          key: syno.walk.storage
+          history: '0'
+          value_type: TEXT
+          tags:
+            - tag: component
+              value: raw
+        - uuid: 476734b213dc4cc99e216a937caccc61
+          name: 'SNMP walk: system, CPU, memory, UPS'
+          type: SNMP_AGENT
+          snmp_oid: 'walk[1.3.6.1.4.1.6574.1,1.3.6.1.4.1.6574.4,1.3.6.1.4.1.2021.4,1.3.6.1.4.1.2021.10.1.3,1.3.6.1.4.1.2021.11,1.3.6.1.2.1.25.1.1,1.3.6.1.2.1.25.1.6]'
+          key: syno.walk.system
+          history: '0'
+          value_type: TEXT
+          tags:
+            - tag: component
+              value: raw
+      discovery_rules:
+        - uuid: 78a43be88018473b8441356a676cff64
+          name: Drives
+          type: DEPENDENT
+          key: syno.disk.discovery
+          lifetime_type: DELETE_NEVER
+          enabled_lifetime_type: DISABLE_NEVER
+          item_prototypes:
+            - uuid: 58ca965d38ec442c8c41a62fb4d3a6e5
+              name: '{#DISK}: bad sectors'
+              type: DEPENDENT
+              key: 'syno.disk.bad[{#DISK}]'
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.6574.2.1.1.9.{#SNMPINDEX}'
+                    - '0'
+              master_item:
+                key: syno.walk.storage
+              tags:
+                - tag: component
+                  value: drive
+            - uuid: 12c19b31de694066af33a11ba30ef9f2
+              name: '{#DISK}: health'
+              type: DEPENDENT
+              key: 'syno.disk.health[{#DISK}]'
+              valuemap:
+                name: 'Synology drive health'
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.6574.2.1.1.13.{#SNMPINDEX}'
+                    - '0'
+              master_item:
+                key: syno.walk.storage
+              tags:
+                - tag: component
+                  value: drive
+              trigger_prototypes:
+                - uuid: 3538a28e46d948b69d584c41a4313ed4
+                  expression: 'last(/Synology DSM NAS by SNMP/syno.disk.health[{#DISK}])>1'
+                  name: 'Synology: {#DISK} is not healthy'
+                  status: DISABLED
+                  priority: HIGH
+                  tags:
+                    - tag: component
+                      value: health
+            - uuid: 872ed80c427b450faa494cfa80116dcd
+              name: '{#DISK}: model'
+              type: DEPENDENT
+              key: 'syno.disk.model[{#DISK}]'
+              value_type: CHAR
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.6574.2.1.1.3.{#SNMPINDEX}'
+                    - '0'
+              master_item:
+                key: syno.walk.storage
+              tags:
+                - tag: component
+                  value: drive
+            - uuid: 1c838fbfe5fa484e81f68665907decfc
+              name: '{#DISK}: connection retries'
+              type: DEPENDENT
+              key: 'syno.disk.retry[{#DISK}]'
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.6574.2.1.1.8.{#SNMPINDEX}'
+                    - '0'
+              master_item:
+                key: syno.walk.storage
+              tags:
+                - tag: component
+                  value: drive
+            - uuid: 0f2fcb6020d9413196c357e3ebca8ccc
+              name: '{#DISK}: status'
+              type: DEPENDENT
+              key: 'syno.disk.status[{#DISK}]'
+              valuemap:
+                name: 'Synology drive status'
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.6574.2.1.1.5.{#SNMPINDEX}'
+                    - '0'
+              master_item:
+                key: syno.walk.storage
+              tags:
+                - tag: component
+                  value: drive
+              trigger_prototypes:
+                - uuid: 370b958afa3640ce8a4b480b22e35df4
+                  expression: 'last(/Synology DSM NAS by SNMP/syno.disk.status[{#DISK}])>=4'
+                  name: 'Synology: {#DISK} has crashed'
+                  status: DISABLED
+                  priority: HIGH
+                  tags:
+                    - tag: component
+                      value: health
+            - uuid: 00883d49ec42412aa5a402bf90feb1bd
+              name: '{#DISK}: temperature'
+              type: DEPENDENT
+              key: 'syno.disk.temp[{#DISK}]'
+              value_type: FLOAT
+              units: °C
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.6574.2.1.1.6.{#SNMPINDEX}'
+                    - '0'
+              master_item:
+                key: syno.walk.storage
+              tags:
+                - tag: component
+                  value: drive
+              trigger_prototypes:
+                - uuid: cc50eefca24445e9a9bcee160c059ee5
+                  expression: 'min(/Synology DSM NAS by SNMP/syno.disk.temp[{#DISK}],10m)>{$SYNO.DISK.TEMP.WARN}'
+                  name: 'Synology: {#DISK} above {$SYNO.DISK.TEMP.WARN} C for 10 minutes'
+                  status: DISABLED
+                  priority: WARNING
+                  tags:
+                    - tag: component
+                      value: health
+          master_item:
+            key: syno.walk.storage
+          preprocessing:
+            - type: SNMP_WALK_TO_JSON
+              parameters:
+                - '{#DISK}'
+                - 1.3.6.1.4.1.6574.2.1.1.12
+                - '0'
+                - '{#MODEL}'
+                - 1.3.6.1.4.1.6574.2.1.1.3
+                - '0'
+        - uuid: 7ed0883e56e342ae9b5f5fe101485625
+          name: NFS
+          type: DEPENDENT
+          key: syno.nfs.discovery
+          lifetime_type: DELETE_NEVER
+          enabled_lifetime_type: DISABLE_NEVER
+          item_prototypes:
+            - uuid: d6bc9ad20182493abd6cc2a5f4ad0975
+              name: 'NFS: highest latency'
+              type: DEPENDENT
+              key: 'syno.nfs.latency[{#SNMPINDEX}]'
+              value_type: FLOAT
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.6574.107.1.1.3.{#SNMPINDEX}'
+                    - '0'
+              master_item:
+                key: syno.walk.net
+              tags:
+                - tag: component
+                  value: service
+            - uuid: 00b41e41c5fb4a01bab019847468bfea
+              name: 'NFS: operations'
+              type: DEPENDENT
+              key: 'syno.nfs.ops[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: /s
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.6574.107.1.1.6.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+              master_item:
+                key: syno.walk.net
+              tags:
+                - tag: component
+                  value: service
+            - uuid: ec71b98116ee4d22a86aadf8756cf48e
+              name: 'NFS: read operations'
+              type: DEPENDENT
+              key: 'syno.nfs.readops[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: /s
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.6574.107.1.1.7.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+              master_item:
+                key: syno.walk.net
+              tags:
+                - tag: component
+                  value: service
+            - uuid: 95995402d8c142cab4df6b498f5a6810
+              name: 'NFS: write operations'
+              type: DEPENDENT
+              key: 'syno.nfs.writeops[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: /s
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.6574.107.1.1.8.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+              master_item:
+                key: syno.walk.net
+              tags:
+                - tag: component
+                  value: service
+          master_item:
+            key: syno.walk.net
+          preprocessing:
+            - type: SNMP_WALK_TO_JSON
+              parameters:
+                - '{#NFS}'
+                - 1.3.6.1.4.1.6574.107.1.1.2
+                - '0'
+        - uuid: 15c32a3fb98a447a99297d6bbd8e454b
+          name: 'Network ports'
+          type: DEPENDENT
+          key: syno.port.discovery
+          filter:
+            conditions:
+              - macro: '{#IFNAME}'
+                value: '{$SYNO.PORT.MATCHES}'
+          lifetime_type: DELETE_NEVER
+          enabled_lifetime_type: DISABLE_NEVER
+          item_prototypes:
+            - uuid: a8c425e6e93241a1bd1391dc24ccf09c
+              name: 'Port {#IFNAME}: receive drops'
+              type: DEPENDENT
+              key: 'syno.port.indrop[{#IFNAME}]'
+              value_type: FLOAT
+              units: /s
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.2.1.2.2.1.13.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+              master_item:
+                key: syno.walk.net
+              tags:
+                - tag: component
+                  value: port
+            - uuid: 6db7c1feef0c4b35bb05f7edf0e290e8
+              name: 'Port {#IFNAME}: receive errors'
+              type: DEPENDENT
+              key: 'syno.port.inerr[{#IFNAME}]'
+              value_type: FLOAT
+              units: /s
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.2.1.2.2.1.14.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+              master_item:
+                key: syno.walk.net
+              tags:
+                - tag: component
+                  value: port
+            - uuid: dd1c28f8772b41de88eebc13ab55e672
+              name: 'Port {#IFNAME}: received'
+              type: DEPENDENT
+              key: 'syno.port.in[{#IFNAME}]'
+              units: bps
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.2.1.31.1.1.1.6.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+                - type: MULTIPLIER
+                  parameters:
+                    - '8'
+              master_item:
+                key: syno.walk.net
+              tags:
+                - tag: component
+                  value: port
+            - uuid: 903bc735b8344dd5a4b0d50e93273e34
+              name: 'Port {#IFNAME}: send drops'
+              type: DEPENDENT
+              key: 'syno.port.outdrop[{#IFNAME}]'
+              value_type: FLOAT
+              units: /s
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.2.1.2.2.1.19.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+              master_item:
+                key: syno.walk.net
+              tags:
+                - tag: component
+                  value: port
+            - uuid: 9611ba10eaa846cfb51361b24e3fbe7b
+              name: 'Port {#IFNAME}: send errors'
+              type: DEPENDENT
+              key: 'syno.port.outerr[{#IFNAME}]'
+              value_type: FLOAT
+              units: /s
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.2.1.2.2.1.20.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+              master_item:
+                key: syno.walk.net
+              tags:
+                - tag: component
+                  value: port
+            - uuid: 8b96947d8fb940d29d96a64f6e4bb87d
+              name: 'Port {#IFNAME}: sent'
+              type: DEPENDENT
+              key: 'syno.port.out[{#IFNAME}]'
+              units: bps
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.2.1.31.1.1.1.10.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+                - type: MULTIPLIER
+                  parameters:
+                    - '8'
+              master_item:
+                key: syno.walk.net
+              tags:
+                - tag: component
+                  value: port
+            - uuid: c53c9357c91f44dda51f8ace878b44e9
+              name: 'Port {#IFNAME}: link speed'
+              type: DEPENDENT
+              key: 'syno.port.speed[{#IFNAME}]'
+              units: bps
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.2.1.31.1.1.1.15.{#SNMPINDEX}'
+                    - '0'
+                - type: MULTIPLIER
+                  parameters:
+                    - '1000000'
+              master_item:
+                key: syno.walk.net
+              tags:
+                - tag: component
+                  value: port
+            - uuid: 2bd1b1dad7524051b83d6fb37114b2af
+              name: 'Port {#IFNAME}: status (1 = up, 2 = down)'
+              type: DEPENDENT
+              key: 'syno.port.status[{#IFNAME}]'
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.2.1.2.2.1.8.{#SNMPINDEX}'
+                    - '0'
+              master_item:
+                key: syno.walk.net
+              tags:
+                - tag: component
+                  value: port
+          master_item:
+            key: syno.walk.net
+          preprocessing:
+            - type: SNMP_WALK_TO_JSON
+              parameters:
+                - '{#IFNAME}'
+                - 1.3.6.1.2.1.31.1.1.1.1
+                - '0'
+        - uuid: b0eaa93abebc416eaf38fe0f4293b07a
+          name: 'Volumes and storage pools'
+          type: DEPENDENT
+          key: syno.raid.discovery
+          lifetime_type: DELETE_NEVER
+          enabled_lifetime_type: DISABLE_NEVER
+          item_prototypes:
+            - uuid: da04d9edcee7440b8f88fd971b0b611d
+              name: '{#NAME}: status'
+              type: DEPENDENT
+              key: 'syno.volume.status[{#NAME}]'
+              valuemap:
+                name: 'Synology volume status'
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.6574.3.1.1.3.{#SNMPINDEX}'
+                    - '0'
+              master_item:
+                key: syno.walk.storage
+              tags:
+                - tag: component
+                  value: volume
+              trigger_prototypes:
+                - uuid: a5273fd9b2054a869df30509fa524b27
+                  expression: 'last(/Synology DSM NAS by SNMP/syno.volume.status[{#NAME}])=11 or last(/Synology DSM NAS by SNMP/syno.volume.status[{#NAME}])=12'
+                  name: 'Synology: {#NAME} is degraded or crashed'
+                  status: DISABLED
+                  priority: HIGH
+                  tags:
+                    - tag: component
+                      value: health
+          master_item:
+            key: syno.walk.storage
+          preprocessing:
+            - type: SNMP_WALK_TO_JSON
+              parameters:
+                - '{#NAME}'
+                - 1.3.6.1.4.1.6574.3.1.1.2
+                - '0'
+        - uuid: 59a5c9b0c8074faca706b30cef28b145
+          name: 'Connected users'
+          type: DEPENDENT
+          key: syno.service.discovery
+          lifetime_type: DELETE_NEVER
+          enabled_lifetime_type: DISABLE_NEVER
+          item_prototypes:
+            - uuid: a864f7e6bccf4d53be06e7dc2b1faa7f
+              name: 'Users: {#SERVICE}'
+              type: DEPENDENT
+              key: 'syno.users[{#SERVICE}]'
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.6574.6.1.1.3.{#SNMPINDEX}'
+                    - '0'
+              master_item:
+                key: syno.walk.net
+              tags:
+                - tag: component
+                  value: service
+          master_item:
+            key: syno.walk.net
+          preprocessing:
+            - type: SNMP_WALK_TO_JSON
+              parameters:
+                - '{#SERVICE}'
+                - 1.3.6.1.4.1.6574.6.1.1.2
+                - '0'
+        - uuid: 2f56881174004c618251109fde845732
+          name: 'Drive SMART values'
+          type: DEPENDENT
+          key: syno.smart.discovery
+          filter:
+            conditions:
+              - macro: '{#ID}'
+                value: '{$SYNO.SMART.IDS}'
+          lifetime_type: DELETE_NEVER
+          enabled_lifetime_type: DISABLE_NEVER
+          item_prototypes:
+            - uuid: 957f2324d08a43b4a3330a94918196dc
+              name: 'SMART {#DEVPATH}: {#ATTR}'
+              type: DEPENDENT
+              key: 'syno.smart[{#DEVPATH},{#ID}]'
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.6574.5.1.1.8.{#SNMPINDEX}'
+                    - '0'
+              master_item:
+                key: syno.walk.smart
+              tags:
+                - tag: component
+                  value: smart
+          master_item:
+            key: syno.walk.smart
+          preprocessing:
+            - type: SNMP_WALK_TO_JSON
+              parameters:
+                - '{#DEVPATH}'
+                - 1.3.6.1.4.1.6574.5.1.1.2
+                - '0'
+                - '{#ATTR}'
+                - 1.3.6.1.4.1.6574.5.1.1.3
+                - '0'
+                - '{#ID}'
+                - 1.3.6.1.4.1.6574.5.1.1.4
+                - '0'
+        - uuid: 74790d956f374c478896384e8d42f1e0
+          name: 'Drive SMART tables'
+          type: DEPENDENT
+          key: syno.smartdrive.discovery
+          filter:
+            conditions:
+              - macro: '{#ID}'
+                value: ^9$
+          lifetime_type: DELETE_NEVER
+          enabled_lifetime_type: DISABLE_NEVER
+          item_prototypes:
+            - uuid: c6c510ee1139426cbaa31a9b1f45f47b
+              name: 'SMART {#DEVPATH}: hottest ever'
+              type: DEPENDENT
+              key: 'syno.smarthot[{#DEVPATH}]'
+              value_type: FLOAT
+              units: °C
+              preprocessing:
+                - type: JAVASCRIPT
+                  parameters:
+                    - 'var R = {}, m, re = /6574\.5\.1\.1\.(2|4|6)\.(\d+) = \w+: ?"?([^"\n]*)/g; while ((m = re.exec(value)) !== null) { (R[m[2]] = R[m[2]] || {})[m[1]] = m[3]; } for (var i in R) if (R[i][2] === ''{#DEVPATH}'' && R[i][4] === ''194'') return R[i][6]; throw ''no temperature row'';'
+              master_item:
+                key: syno.walk.smart
+              tags:
+                - tag: component
+                  value: smart
+            - uuid: 2449c5d28618468a95c61982e15bc838
+              name: 'SMART table {#DEVPATH}'
+              type: DEPENDENT
+              key: 'syno.smarttable[{#DEVPATH}]'
+              history: 2d
+              value_type: TEXT
+              preprocessing:
+                - type: JAVASCRIPT
+                  parameters:
+                    - |
+                      var D = '{#DEVPATH}', R = {}, m, re = /^\.?1\.3\.6\.1\.4\.1\.6574\.5\.1\.1\.(\d+)\.(\d+) = \w+: ?(.*)$/gm;
+                      while ((m = re.exec(value)) !== null) { (R[m[2]] = R[m[2]] || {})[m[1]] = m[3].replace(/^"|"\s*$/g, ''); }
+                      var N = {1: 'Read error rate', 3: 'Spin-up time', 4: 'Motor starts and stops', 5: 'Bad sectors replaced', 7: 'Seek error rate', 9: 'Running time, hours', 10: 'Failed motor starts', 12: 'Power-ups', 18: 'Self-test read errors', 184: 'Internal data errors', 187: 'Errors reported to the NAS', 188: 'Command timeouts', 189: 'Head flying too high', 190: 'Air temperature, C', 191: 'Shocks and vibration', 192: 'Emergency head parkings', 193: 'Head parkings', 194: 'Drive temperature, C', 195: 'Errors corrected by the drive', 197: 'Sectors waiting to be replaced', 198: 'Sectors that cannot be read', 199: 'Cable errors', 240: 'Head flying time, hours', 241: 'Data written, sectors', 242: 'Data read, sectors'};
+                      var esc = function (t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }, c = 'padding:3px 14px 3px 6px;border-bottom:1px solid #dfe4e7;', o = '', n = 0;
+                      Object.keys(R).sort(function (a, b) { return a - b; }).forEach(function (i) { var x = R[i]; if (x[2] !== D) return; n++;
+                        var raw = x[8]; if (x[4] == 1 || x[4] == 7 || x[4] == 195) raw = 'coded by the maker, use the score'; else if (raw == '2147483647') raw = 'too large to show'; else raw = raw.replace(/\B(?=(\d{3})+$)/g, ',');
+                        var bad = x[9] !== 'OK'; o += '<tr' + (bad ? ' style="background:#fbd5d1"' : '') + '><td style="' + c + '">' + x[4] + '</td><td style="' + c + '">' + esc(N[x[4]] || x[3].replace(/_/g, ' ')) + '</td><td style="' + c + 'font-weight:bold">' + esc(raw) + '</td><td style="' + c + '">' + x[5] + '</td><td style="' + c + '">' + x[6] + '</td><td style="' + c + '">' + (x[7] == '0' ? 'none' : x[7]) + '</td><td style="' + c + 'color:' + (bad ? '#d40000' : '#1e8e3e') + ';font-weight:bold">' + esc(x[9]) + '</td></tr>'; });
+                      if (!n) throw 'drive missing';
+                      var h = ['No.', 'What it measures', 'Value', 'Score now', 'Lowest score', 'Fails at', 'Status'].map(function (t) { return '<th style="' + c + 'text-align:left">' + t + '</th>'; }).join('');
+                      return '<body style="margin:0"><table style="border-collapse:collapse;width:100%;background:#fff;color:#1f2c33;font:13px Arial,sans-serif"><tr style="background:#eef2f4">' + h + '</tr>' + o + '</table></body>';
+              master_item:
+                key: syno.walk.smart
+              tags:
+                - tag: component
+                  value: smart
+          master_item:
+            key: syno.walk.smart
+          preprocessing:
+            - type: SNMP_WALK_TO_JSON
+              parameters:
+                - '{#DEVPATH}'
+                - 1.3.6.1.4.1.6574.5.1.1.2
+                - '0'
+                - '{#ID}'
+                - 1.3.6.1.4.1.6574.5.1.1.4
+                - '0'
+        - uuid: 45e00ae51f4f4e3ba773aebb202ae428
+          name: 'Volume activity'
+          type: DEPENDENT
+          key: syno.spaceio.discovery
+          lifetime_type: DELETE_NEVER
+          enabled_lifetime_type: DISABLE_NEVER
+          item_prototypes:
+            - uuid: 0ae5124126a94061a9b1e2f42a8dbee0
+              name: 'Volume {#DEV}: busy'
+              type: DEPENDENT
+              key: 'syno.volumeio.busy[{#DEV}]'
+              value_type: FLOAT
+              units: '%'
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.6574.102.1.1.9.{#SNMPINDEX}'
+                    - '0'
+              master_item:
+                key: syno.walk.storage
+              tags:
+                - tag: component
+                  value: volume
+            - uuid: 3b862d9334034e3d9ed14ea158e627df
+              name: 'Volume {#DEV}: reads'
+              type: DEPENDENT
+              key: 'syno.volumeio.reads[{#DEV}]'
+              value_type: FLOAT
+              units: /s
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.6574.102.1.1.5.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+              master_item:
+                key: syno.walk.storage
+              tags:
+                - tag: component
+                  value: volume
+            - uuid: 60803f1b58894f069cfed8678d306d9d
+              name: 'Volume {#DEV}: read'
+              type: DEPENDENT
+              key: 'syno.volumeio.read[{#DEV}]'
+              value_type: FLOAT
+              units: Bps
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.6574.102.1.1.12.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+              master_item:
+                key: syno.walk.storage
+              tags:
+                - tag: component
+                  value: volume
+            - uuid: 4069ea7994e9456f8860a1495eb894ea
+              name: 'Volume {#DEV}: writes'
+              type: DEPENDENT
+              key: 'syno.volumeio.writes[{#DEV}]'
+              value_type: FLOAT
+              units: /s
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.6574.102.1.1.6.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+              master_item:
+                key: syno.walk.storage
+              tags:
+                - tag: component
+                  value: volume
+            - uuid: 18f6a3ef33974b8fac17e7186b6215e7
+              name: 'Volume {#DEV}: written'
+              type: DEPENDENT
+              key: 'syno.volumeio.write[{#DEV}]'
+              value_type: FLOAT
+              units: Bps
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.6574.102.1.1.13.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+              master_item:
+                key: syno.walk.storage
+              tags:
+                - tag: component
+                  value: volume
+          master_item:
+            key: syno.walk.storage
+          preprocessing:
+            - type: SNMP_WALK_TO_JSON
+              parameters:
+                - '{#DEV}'
+                - 1.3.6.1.4.1.6574.102.1.1.2
+                - '0'
+        - uuid: 88893068b44b499f90db4d045480330c
+          name: 'Drive activity'
+          type: DEPENDENT
+          key: syno.storageio.discovery
+          lifetime_type: DELETE_NEVER
+          enabled_lifetime_type: DISABLE_NEVER
+          item_prototypes:
+            - uuid: cdfe2544bd424576a87ecf07dd1596fe
+              name: 'Drive {#DEV}: busy'
+              type: DEPENDENT
+              key: 'syno.driveio.busy[{#DEV}]'
+              value_type: FLOAT
+              units: '%'
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.6574.101.1.1.9.{#SNMPINDEX}'
+                    - '0'
+              master_item:
+                key: syno.walk.storage
+              tags:
+                - tag: component
+                  value: drive
+            - uuid: 25312b7840cd40a38a6ce21eefd58944
+              name: 'Drive {#DEV}: reads'
+              type: DEPENDENT
+              key: 'syno.driveio.reads[{#DEV}]'
+              value_type: FLOAT
+              units: /s
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.6574.101.1.1.5.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+              master_item:
+                key: syno.walk.storage
+              tags:
+                - tag: component
+                  value: drive
+            - uuid: 349472b6ad1b4f51871a1add00c13328
+              name: 'Drive {#DEV}: read since restart'
+              type: DEPENDENT
+              key: 'syno.driveio.readtotal[{#DEV}]'
+              units: B
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.6574.101.1.1.12.{#SNMPINDEX}'
+                    - '0'
+              master_item:
+                key: syno.walk.storage
+              tags:
+                - tag: component
+                  value: drive
+            - uuid: 7c2fa86c4cb74f41881ed4a6d7daddc7
+              name: 'Drive {#DEV}: read'
+              type: DEPENDENT
+              key: 'syno.driveio.read[{#DEV}]'
+              value_type: FLOAT
+              units: Bps
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.6574.101.1.1.12.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+              master_item:
+                key: syno.walk.storage
+              tags:
+                - tag: component
+                  value: drive
+            - uuid: 95d2a25f97f34d74a7dc60f5c210d7bd
+              name: 'Drive {#DEV}: serial number'
+              type: DEPENDENT
+              key: 'syno.driveio.serial[{#DEV}]'
+              value_type: CHAR
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.6574.101.1.1.14.{#SNMPINDEX}'
+                    - '0'
+              master_item:
+                key: syno.walk.storage
+              tags:
+                - tag: component
+                  value: drive
+            - uuid: 8f53968d127d418fbc3d210d285ea0be
+              name: 'Drive {#DEV}: writes'
+              type: DEPENDENT
+              key: 'syno.driveio.writes[{#DEV}]'
+              value_type: FLOAT
+              units: /s
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.6574.101.1.1.6.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+              master_item:
+                key: syno.walk.storage
+              tags:
+                - tag: component
+                  value: drive
+            - uuid: f3d7d0de267d4140aae9ddf1ee94fce9
+              name: 'Drive {#DEV}: written since restart'
+              type: DEPENDENT
+              key: 'syno.driveio.writetotal[{#DEV}]'
+              units: B
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.6574.101.1.1.13.{#SNMPINDEX}'
+                    - '0'
+              master_item:
+                key: syno.walk.storage
+              tags:
+                - tag: component
+                  value: drive
+            - uuid: 5b650a58769f4d5893987af68f42dcb7
+              name: 'Drive {#DEV}: written'
+              type: DEPENDENT
+              key: 'syno.driveio.write[{#DEV}]'
+              value_type: FLOAT
+              units: Bps
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.6574.101.1.1.13.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+              master_item:
+                key: syno.walk.storage
+              tags:
+                - tag: component
+                  value: drive
+          master_item:
+            key: syno.walk.storage
+          preprocessing:
+            - type: SNMP_WALK_TO_JSON
+              parameters:
+                - '{#DEV}'
+                - 1.3.6.1.4.1.6574.101.1.1.2
+                - '0'
+        - uuid: 59b2953409984aef844f67d81665d7b1
+          name: UPS
+          type: DEPENDENT
+          key: syno.ups.discovery
+          lifetime_type: DELETE_NEVER
+          enabled_lifetime_type: DISABLE_NEVER
+          item_prototypes:
+            - uuid: da87f40f24dd4be8b2718e10ed312a59
+              name: 'UPS: battery voltage'
+              type: DEPENDENT
+              key: 'syno.ups.battvolt[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: V
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.6574.4.3.2.1.{#SNMPINDEX}'
+                    - '0'
+                - type: JAVASCRIPT
+                  parameters:
+                    - 'var m = value.match(/-?\d+(\.\d+)?/); if (!m) throw ''no number''; return m[0];'
+              master_item:
+                key: syno.walk.system
+              tags:
+                - tag: component
+                  value: ups
+            - uuid: b6eba023572f4316a9666582f965f0b6
+              name: 'UPS: battery charge'
+              type: DEPENDENT
+              key: 'syno.ups.charge[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: '%'
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.6574.4.3.1.1.{#SNMPINDEX}'
+                    - '0'
+                - type: JAVASCRIPT
+                  parameters:
+                    - 'var m = value.match(/-?\d+(\.\d+)?/); if (!m) throw ''no number''; return m[0];'
+              master_item:
+                key: syno.walk.system
+              tags:
+                - tag: component
+                  value: ups
+            - uuid: c9178810dd5e4854861fc4acec34d96c
+              name: 'UPS: input voltage'
+              type: DEPENDENT
+              key: 'syno.ups.involt[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: V
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.6574.4.4.1.1.{#SNMPINDEX}'
+                    - '0'
+                - type: JAVASCRIPT
+                  parameters:
+                    - 'var m = value.match(/-?\d+(\.\d+)?/); if (!m) throw ''no number''; return m[0];'
+              master_item:
+                key: syno.walk.system
+              tags:
+                - tag: component
+                  value: ups
+            - uuid: 423a832505f146ca9f1c4f364eb9d6ad
+              name: 'UPS: load'
+              type: DEPENDENT
+              key: 'syno.ups.load[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: '%'
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.6574.4.2.12.1.{#SNMPINDEX}'
+                    - '0'
+                - type: JAVASCRIPT
+                  parameters:
+                    - 'var m = value.match(/-?\d+(\.\d+)?/); if (!m) throw ''no number''; return m[0];'
+              master_item:
+                key: syno.walk.system
+              tags:
+                - tag: component
+                  value: ups
+            - uuid: 5b058dee53524bec89a96eece91854f0
+              name: 'UPS: made on'
+              type: DEPENDENT
+              key: 'syno.ups.made[{#SNMPINDEX}]'
+              value_type: CHAR
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.6574.4.2.6.2.{#SNMPINDEX}'
+                    - '0'
+                  error_handler: CUSTOM_VALUE
+                  error_handler_params: 'not shared'
+              master_item:
+                key: syno.walk.system
+              tags:
+                - tag: component
+                  value: ups
+            - uuid: 000840a6e35344d3b81da65d03aebf7e
+              name: 'UPS: model'
+              type: DEPENDENT
+              key: 'syno.ups.model[{#SNMPINDEX}]'
+              value_type: CHAR
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.6574.4.1.1.{#SNMPINDEX}'
+                    - '0'
+              master_item:
+                key: syno.walk.system
+              tags:
+                - tag: component
+                  value: ups
+            - uuid: 91abf64ef4cf4dcfb7f7b301d97a408f
+              name: 'UPS: time left on battery'
+              type: DEPENDENT
+              key: 'syno.ups.runtime[{#SNMPINDEX}]'
+              units: s
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.6574.4.3.6.1.{#SNMPINDEX}'
+                    - '0'
+              master_item:
+                key: syno.walk.system
+              tags:
+                - tag: component
+                  value: ups
+            - uuid: c6613a8c8fbc4b55bc58ab71f7dbc235
+              name: 'UPS: status'
+              type: DEPENDENT
+              key: 'syno.ups.status[{#SNMPINDEX}]'
+              value_type: CHAR
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.6574.4.2.1.{#SNMPINDEX}'
+                    - '0'
+              master_item:
+                key: syno.walk.system
+              tags:
+                - tag: component
+                  value: ups
+              trigger_prototypes:
+                - uuid: d5db2fac96d94cf8bd5122e561314672
+                  expression: 'find(/Synology DSM NAS by SNMP/syno.ups.status[{#SNMPINDEX}],,"like","OB")=1'
+                  name: 'Synology: running on UPS battery'
+                  status: DISABLED
+                  priority: HIGH
+                  tags:
+                    - tag: component
+                      value: health
+            - uuid: 5712ee27c2454460a357e634d5c1a84d
+              name: 'UPS: power drawn'
+              type: DEPENDENT
+              key: 'syno.ups.watts[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: W
+              preprocessing:
+                - type: JAVASCRIPT
+                  parameters:
+                    - 'function g(o) { var m = value.match(new RegExp(''6574\\.4\\.'' + o + ''\\.{#SNMPINDEX} = [^\\n]*?(\\d+(?:\\.\\d+)?)\\s*$'', ''m'')); if (!m) throw ''row missing''; return Number(m[1]); } return g(''2\\.12\\.1'') * g(''2\\.21\\.2'') / 100;'
+              master_item:
+                key: syno.walk.system
+              tags:
+                - tag: component
+                  value: ups
+          master_item:
+            key: syno.walk.system
+          preprocessing:
+            - type: SNMP_WALK_TO_JSON
+              parameters:
+                - '{#UPS}'
+                - 1.3.6.1.4.1.6574.4.1.1
+                - '0'
+              error_handler: CUSTOM_VALUE
+              error_handler_params: '[]'
+        - uuid: 6c6c152efaba4ee99d734ce15c050eb1
+          name: 'Volume space'
+          type: DEPENDENT
+          key: syno.volume.discovery
+          filter:
+            conditions:
+              - macro: '{#NAME}'
+                value: '{$SYNO.VOLUME.MATCHES}'
+          lifetime_type: DELETE_NEVER
+          enabled_lifetime_type: DISABLE_NEVER
+          item_prototypes:
+            - uuid: 98eaec9145554b96bb935a217b2fda03
+              name: '{#NAME}: free'
+              type: DEPENDENT
+              key: 'syno.volume.free[{#NAME}]'
+              units: B
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.6574.3.1.1.4.{#SNMPINDEX}'
+                    - '0'
+              master_item:
+                key: syno.walk.storage
+              tags:
+                - tag: component
+                  value: volume
+            - uuid: 1cc53e5c98ab46648fe0270a7c2d809c
+              name: '{#NAME}: size'
+              type: DEPENDENT
+              key: 'syno.volume.total[{#NAME}]'
+              units: B
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.6574.3.1.1.5.{#SNMPINDEX}'
+                    - '0'
+              master_item:
+                key: syno.walk.storage
+              tags:
+                - tag: component
+                  value: volume
+            - uuid: e6b94befedcc4cf1b2317b83748ddbb0
+              name: '{#NAME}: used, %'
+              type: DEPENDENT
+              key: 'syno.volume.util[{#NAME}]'
+              value_type: FLOAT
+              units: '%'
+              preprocessing:
+                - type: JAVASCRIPT
+                  parameters:
+                    - 'function g(c) { var m = value.match(new RegExp(''^\\.?1\\.3\\.6\\.1\\.4\\.1\\.6574\\.3\\.1\\.1\\.'' + c + ''\\.{#SNMPINDEX} = \\S+ (\\d+)'', ''m'')); if (!m) throw ''row missing''; return Number(m[1]); } return 100 - 100 * g(4) / g(5);'
+              master_item:
+                key: syno.walk.storage
+              tags:
+                - tag: component
+                  value: volume
+              trigger_prototypes:
+                - uuid: c252d9df9aea4babbd51e117ce7bdc64
+                  expression: 'last(/Synology DSM NAS by SNMP/syno.volume.util[{#NAME}])>{$SYNO.VOLUME.WARN}'
+                  name: 'Synology: {#NAME} is over {$SYNO.VOLUME.WARN}% full'
+                  status: DISABLED
+                  priority: WARNING
+                  tags:
+                    - tag: component
+                      value: health
+          master_item:
+            key: syno.walk.storage
+          preprocessing:
+            - type: SNMP_WALK_TO_JSON
+              parameters:
+                - '{#NAME}'
+                - 1.3.6.1.4.1.6574.3.1.1.2
+                - '0'
+      macros:
+        - macro: '{$SYNO.CPU.CORES}'
+          value: '4'
+          description: 'Processor threads the NAS shows. 4 on the DS1515, DS1517+ and DS1522+.'
+        - macro: '{$SYNO.CPU.WARN}'
+          value: '90'
+          description: 'CPU warning, % for 15 minutes.'
+        - macro: '{$SYNO.DISK.TEMP.WARN}'
+          value: '50'
+          description: 'Drive temperature warning in C.'
+        - macro: '{$SYNO.MEM.WARN}'
+          value: '90'
+          description: 'Memory warning, % for 15 minutes.'
+        - macro: '{$SYNO.PORT.MATCHES}'
+          value: '^(eth|ovs_eth|bond|ovs_bond)[0-9]+$'
+          description: 'Network ports to collect.'
+        - macro: '{$SYNO.SMART.IDS}'
+          value: ^(4|5|9|10|12|187|188|192|193|197|198|199)$
+          description: 'SMART values to keep as numbers: 4 starts/stops, 5 reallocated, 9 hours, 10 spin retries, 12 power cycles, 187 reported errors, 188 timeouts, 192 emergency parks, 193 head parks, 197 pending, 198 uncorrectable, 199 cable errors. The SMART table has all of them.'
+        - macro: '{$SYNO.VOLUME.MATCHES}'
+          value: ^Volume
+          description: 'Items with free space to show. Storage pools are left out here: a fully assigned pool always looks full.'
+        - macro: '{$SYNO.VOLUME.WARN}'
+          value: '85'
+          description: 'Volume used warning, %.'
+      valuemaps:
+        - uuid: 3ac94ccffc484e00ad375be7c3837de6
+          name: 'Synology drive health'
+          mappings:
+            - value: '1'
+              newvalue: Normal
+            - value: '2'
+              newvalue: Warning
+            - value: '3'
+              newvalue: Critical
+            - value: '4'
+              newvalue: Failing
+        - uuid: 8170b781dea74d8fb1f32595806c8360
+          name: 'Synology drive status'
+          mappings:
+            - value: '1'
+              newvalue: Normal
+            - value: '2'
+              newvalue: Initialized
+            - value: '3'
+              newvalue: 'Not initialized'
+            - value: '4'
+              newvalue: 'System partition failed'
+            - value: '5'
+              newvalue: Crashed
+            - value: '6'
+              newvalue: Disconnected
+        - uuid: 19b29809efc9492282bdb761026891de
+          name: 'Synology DSM update'
+          mappings:
+            - value: '1'
+              newvalue: Available
+            - value: '2'
+              newvalue: 'Up to date'
+            - value: '3'
+              newvalue: Checking
+            - value: '4'
+              newvalue: 'Not connected'
+            - value: '5'
+              newvalue: Other
+        - uuid: 149cda6233574b219c5e2a3170e0ac1c
+          name: 'Synology state'
+          mappings:
+            - value: '1'
+              newvalue: Normal
+            - value: '2'
+              newvalue: Failed
+        - uuid: 3ff6da45394a47c58032fef65b7898f5
+          name: 'Synology volume status'
+          mappings:
+            - value: '1'
+              newvalue: Normal
+            - value: '2'
+              newvalue: Repairing
+            - value: '3'
+              newvalue: Migrating
+            - value: '4'
+              newvalue: Expanding
+            - value: '5'
+              newvalue: Deleting
+            - value: '6'
+              newvalue: Creating
+            - value: '7'
+              newvalue: Syncing
+            - value: '8'
+              newvalue: 'Checking parity'
+            - value: '9'
+              newvalue: Assembling
+            - value: '10'
+              newvalue: Canceling
+            - value: '11'
+              newvalue: Degraded
+            - value: '12'
+              newvalue: Crashed
+            - value: '13'
+              newvalue: Scrubbing
+            - value: '14'
+              newvalue: Deploying
+            - value: '15'
+              newvalue: Undeploying
+            - value: '16'
+              newvalue: 'Mounting cache'
+            - value: '17'
+              newvalue: 'Unmounting cache'
+            - value: '18'
+              newvalue: 'Expanding (interrupted)'
+            - value: '19'
+              newvalue: Converting
+            - value: '20'
+              newvalue: 'Changing RAID type'
+            - value: '21'
+              newvalue: Unknown
+  triggers:
+    - uuid: 65152ff229214c0888667501a3dc8a54
+      expression: 'last(/Synology DSM NAS by SNMP/syno.fan.system)=2 or last(/Synology DSM NAS by SNMP/syno.fan.cpu)=2'
+      name: 'Synology: a fan has failed'
+      status: DISABLED
+      priority: HIGH
+      tags:
+        - tag: component
+          value: health
