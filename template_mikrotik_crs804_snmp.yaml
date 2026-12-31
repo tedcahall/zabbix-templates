@@ -1,0 +1,874 @@
+zabbix_export:
+  version: '8.0'
+  template_groups:
+    - uuid: 36bff6c29af64692839d077febfc7079
+      name: 'Templates/Network devices'
+  templates:
+    - uuid: c844ff0ce8f04f9f8b0cf96d813a2f03
+      template: 'MikroTik CRS804 by SNMP'
+      name: 'MikroTik CRS804 by SNMP'
+      description: |
+        MikroTik CRS804-4DDQ switch by SNMP v3. No scripts.
+        Temperatures, fans, power supplies, voltages, states, CPU, memory, storage, learned addresses, and every connected port with 64-bit counters: traffic, packets, pause signals, checksum and length errors, drops and lost links.
+        Tested on a CRS804-4DDQ with RouterOS 7.25.3 and Zabbix 8.0, using copper cables. The optical module part follows MikroTik's MIB and is NOT tested with a real optical module.
+        Not in RouterOS SNMP on this switch: link speed of the 200G/400G ports, error correction (FEC) counters and drops per queue.
+        Triggers come disabled: check the limits in the macros, then enable the ones you want.
+      groups:
+        - name: 'Templates/Network devices'
+      items:
+        - uuid: 1b1556f7cd6242efad6e599bd27b77c5
+          name: 'CPU: average of all cores'
+          type: DEPENDENT
+          key: mtx.cpu.util
+          value_type: FLOAT
+          units: '%'
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - 'var m = value.match(/^\.?1\.3\.6\.1\.2\.1\.25\.3\.3\.1\.2\.\d+ = \S+ (\d+)/gm); if (!m) throw ''no CPU rows''; var s = 0; m.forEach(function (l) { s += parseInt(l.split('' '').pop(), 10); }); return s / m.length;'
+          master_item:
+            key: mtx.walk.system
+          tags:
+            - tag: component
+              value: cpu
+          triggers:
+            - uuid: 0c62b038ea714dc69bbf9542a79bc29c
+              expression: 'min(/MikroTik CRS804 by SNMP/mtx.cpu.util,10m)>{$MTX.CPU.WARN}'
+              name: 'MikroTik: CPU above {$MTX.CPU.WARN}% for 10 minutes'
+              status: DISABLED
+              priority: WARNING
+              tags:
+                - tag: component
+                  value: health
+        - uuid: b7b36744996f4ea5b47149b55ce3d529
+          name: 'System storage: total'
+          type: DEPENDENT
+          key: mtx.disk.total
+          units: B
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.2.1.25.2.3.1.5.131072
+                - '0'
+            - type: MULTIPLIER
+              parameters:
+                - '1024'
+          master_item:
+            key: mtx.walk.system
+          tags:
+            - tag: component
+              value: memory
+        - uuid: 05ca421702074acdaeee4db09d3de016
+          name: 'System storage: used'
+          type: DEPENDENT
+          key: mtx.disk.used
+          units: B
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.2.1.25.2.3.1.6.131072
+                - '0'
+            - type: MULTIPLIER
+              parameters:
+                - '1024'
+          master_item:
+            key: mtx.walk.system
+          tags:
+            - tag: component
+              value: memory
+        - uuid: 4131046bd3c54b8481d8318d26d31d30
+          name: 'System storage: used, %'
+          type: CALCULATED
+          key: mtx.disk.util
+          value_type: FLOAT
+          units: '%'
+          params: '100*last(//mtx.disk.used)/last(//mtx.disk.total)'
+          tags:
+            - tag: component
+              value: memory
+        - uuid: de2980fa294645318a2ce41a72a77cbc
+          name: 'Device addresses learned'
+          type: DEPENDENT
+          key: mtx.fdb.count
+          description: 'MAC addresses in the bridge table.'
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - 'return (value.match(/^\S+ = /gm) || []).length;'
+          master_item:
+            key: mtx.walk.fdb
+          tags:
+            - tag: component
+              value: ports
+        - uuid: 368235064bdc433c925002d86b8eb867
+          name: 'Memory: total'
+          type: DEPENDENT
+          key: mtx.mem.total
+          units: B
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.2.1.25.2.3.1.5.65536
+                - '0'
+            - type: MULTIPLIER
+              parameters:
+                - '1024'
+          master_item:
+            key: mtx.walk.system
+          tags:
+            - tag: component
+              value: memory
+        - uuid: f43a100aa2f94d77b9ae6c0748a850b1
+          name: 'Memory: used'
+          type: DEPENDENT
+          key: mtx.mem.used
+          units: B
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.2.1.25.2.3.1.6.65536
+                - '0'
+            - type: MULTIPLIER
+              parameters:
+                - '1024'
+          master_item:
+            key: mtx.walk.system
+          tags:
+            - tag: component
+              value: memory
+        - uuid: 5a1ef7e2cc684b2093712d4e46747674
+          name: 'Memory: used, %'
+          type: CALCULATED
+          key: mtx.mem.util
+          value_type: FLOAT
+          units: '%'
+          params: '100*last(//mtx.mem.used)/last(//mtx.mem.total)'
+          tags:
+            - tag: component
+              value: memory
+          triggers:
+            - uuid: cdc4c636fc3c40f8af90f199958963e6
+              expression: 'min(/MikroTik CRS804 by SNMP/mtx.mem.util,10m)>{$MTX.MEM.WARN}'
+              name: 'MikroTik: memory above {$MTX.MEM.WARN}% for 10 minutes'
+              status: DISABLED
+              priority: WARNING
+              tags:
+                - tag: component
+                  value: health
+        - uuid: 6fe134e2b5584659a575199067ca7e81
+          name: 'Power draw, all supplies'
+          type: CALCULATED
+          key: mtx.power
+          value_type: FLOAT
+          units: W
+          params: 'sum(last_foreach(//mtx.power[*]))'
+          tags:
+            - tag: component
+              value: power
+        - uuid: 896bb8d047094da4867d3172cd90e398
+          name: 'SNMP walk: learned device addresses'
+          type: SNMP_AGENT
+          snmp_oid: 'walk[1.3.6.1.2.1.17.4.3.1.2]'
+          key: mtx.walk.fdb
+          history: '0'
+          value_type: TEXT
+          tags:
+            - tag: component
+              value: raw
+        - uuid: 5f8c63437bb84d44a0d7b635ee10a11a
+          name: 'SNMP walk: temperatures, fans, power'
+          type: SNMP_AGENT
+          snmp_oid: 'walk[1.3.6.1.4.1.14988.1.1.3.100.1.2,1.3.6.1.4.1.14988.1.1.3.100.1.3,1.3.6.1.4.1.14988.1.1.3.100.1.4]'
+          key: mtx.walk.health
+          history: '0'
+          value_type: TEXT
+          tags:
+            - tag: component
+              value: raw
+        - uuid: 6335640a13b94ef2a6911ce644172ee9
+          name: 'SNMP walk: ports'
+          type: SNMP_AGENT
+          snmp_oid: 'walk[1.3.6.1.2.1.2.2.1.8,1.3.6.1.4.1.14988.1.1.14.1.1]'
+          key: mtx.walk.if
+          history: '0'
+          value_type: TEXT
+          tags:
+            - tag: component
+              value: raw
+        - uuid: 939ce3d7ebb842d9a50f4734a02f6e42
+          name: 'SNMP walk: optical modules'
+          type: SNMP_AGENT
+          snmp_oid: 'walk[1.3.6.1.4.1.14988.1.1.19.1.1.2,1.3.6.1.4.1.14988.1.1.19.1.1.5,1.3.6.1.4.1.14988.1.1.19.1.1.6,1.3.6.1.4.1.14988.1.1.19.1.1.7,1.3.6.1.4.1.14988.1.1.19.1.1.9,1.3.6.1.4.1.14988.1.1.19.1.1.10]'
+          key: mtx.walk.optical
+          history: '0'
+          value_type: TEXT
+          tags:
+            - tag: component
+              value: raw
+        - uuid: e080a28b79d34904adff7f9e6a1344ee
+          name: 'SNMP walk: CPU, memory, storage'
+          type: SNMP_AGENT
+          snmp_oid: 'walk[1.3.6.1.2.1.25.3.3.1.2,1.3.6.1.2.1.25.2.3.1.5,1.3.6.1.2.1.25.2.3.1.6]'
+          key: mtx.walk.system
+          history: '0'
+          value_type: TEXT
+          tags:
+            - tag: component
+              value: raw
+      discovery_rules:
+        - uuid: f51635df4c50426799c7fe338a80d4c6
+          name: 'Fan speeds'
+          type: DEPENDENT
+          key: mtx.fan.discovery
+          filter:
+            conditions:
+              - macro: '{#UNIT}'
+                value: ^2$
+          lifetime_type: DELETE_NEVER
+          enabled_lifetime_type: DISABLE_NEVER
+          item_prototypes:
+            - uuid: a52bcbeaf2f747eb824fb187792e6199
+              name: 'Speed: {#SENSOR}'
+              type: DEPENDENT
+              key: 'mtx.fan[{#SNMPINDEX}]'
+              units: '!rpm'
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.14988.1.1.3.100.1.3.{#SNMPINDEX}'
+                    - '0'
+              master_item:
+                key: mtx.walk.health
+              tags:
+                - tag: component
+                  value: health
+          master_item:
+            key: mtx.walk.health
+          preprocessing:
+            - type: SNMP_WALK_TO_JSON
+              parameters:
+                - '{#SENSOR}'
+                - 1.3.6.1.4.1.14988.1.1.3.100.1.2
+                - '0'
+                - '{#UNIT}'
+                - 1.3.6.1.4.1.14988.1.1.3.100.1.4
+                - '0'
+        - uuid: a5100c2e726d4a9981df64ed28e2f993
+          name: 'Optical modules'
+          type: DEPENDENT
+          key: mtx.optical.discovery
+          filter:
+            conditions:
+              - macro: '{#WAVE}'
+                value: ^0$
+                operator: NOT_MATCHES_REGEX
+          lifetime_type: DELETE_NEVER
+          enabled_lifetime_type: DISABLE_NEVER
+          item_prototypes:
+            - uuid: 22fbf8ff48b54633bf74e14128099f53
+              name: '{#IFNAME} module: light received'
+              type: DEPENDENT
+              key: 'mtx.optical.rx[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: dBm
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.14988.1.1.19.1.1.10.{#SNMPINDEX}'
+                    - '0'
+                - type: MULTIPLIER
+                  parameters:
+                    - '0.001'
+              master_item:
+                key: mtx.walk.optical
+              tags:
+                - tag: component
+                  value: optical
+            - uuid: 8e9be736edd84012a95e1976c0bf9541
+              name: '{#IFNAME} module: temperature'
+              type: DEPENDENT
+              key: 'mtx.optical.temp[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: °C
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.14988.1.1.19.1.1.6.{#SNMPINDEX}'
+                    - '0'
+              master_item:
+                key: mtx.walk.optical
+              tags:
+                - tag: component
+                  value: optical
+            - uuid: 6aabbfd273e5479a8b041579127d995f
+              name: '{#IFNAME} module: light sent'
+              type: DEPENDENT
+              key: 'mtx.optical.tx[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: dBm
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.14988.1.1.19.1.1.9.{#SNMPINDEX}'
+                    - '0'
+                - type: MULTIPLIER
+                  parameters:
+                    - '0.001'
+              master_item:
+                key: mtx.walk.optical
+              tags:
+                - tag: component
+                  value: optical
+          master_item:
+            key: mtx.walk.optical
+          preprocessing:
+            - type: SNMP_WALK_TO_JSON
+              parameters:
+                - '{#IFNAME}'
+                - 1.3.6.1.4.1.14988.1.1.19.1.1.2
+                - '0'
+                - '{#WAVE}'
+                - 1.3.6.1.4.1.14988.1.1.19.1.1.5
+                - '0'
+        - uuid: 8772834579344f2db95cea8b2dc40ec9
+          name: Ports
+          type: DEPENDENT
+          key: mtx.port.discovery
+          filter:
+            conditions:
+              - macro: '{#IFNAME}'
+                value: '{$MTX.PORT.MATCHES}'
+              - macro: '{#STATUS}'
+                value: '{$MTX.PORT.STATUS.NOT_MATCHES}'
+                operator: NOT_MATCHES_REGEX
+          lifetime_type: DELETE_NEVER
+          enabled_lifetime_type: DISABLE_NEVER
+          item_prototypes:
+            - uuid: 702bb45edcca40c0bb84d57d881aad2f
+              name: '{#IFNAME}: send drops since restart'
+              type: DEPENDENT
+              key: 'mtx.port.droptotal[{#SNMPINDEX}]'
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.14988.1.1.14.1.1.85.{#SNMPINDEX}'
+                    - '0'
+              master_item:
+                key: mtx.walk.if
+              tags:
+                - tag: component
+                  value: port
+            - uuid: 0927caaab3284c158a1cfe92676b68a2
+              name: '{#IFNAME}: checksum errors since restart'
+              type: DEPENDENT
+              key: 'mtx.port.fcstotal[{#SNMPINDEX}]'
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.14988.1.1.14.1.1.45.{#SNMPINDEX}'
+                    - '0'
+              master_item:
+                key: mtx.walk.if
+              tags:
+                - tag: component
+                  value: port
+            - uuid: 146d284dddd844a9b43e3f0a11c19858
+              name: '{#IFNAME}: broadcasts received'
+              type: DEPENDENT
+              key: 'mtx.port.inbcast[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: /s
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.14988.1.1.14.1.1.42.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+              master_item:
+                key: mtx.walk.if
+              tags:
+                - tag: component
+                  value: port
+            - uuid: 9822fb0dc49940aabf4db5553ef3f8d5
+              name: '{#IFNAME}: receive drops'
+              type: DEPENDENT
+              key: 'mtx.port.indrop[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: /s
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.14988.1.1.14.1.1.55.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+              master_item:
+                key: mtx.walk.if
+              tags:
+                - tag: component
+                  value: port
+            - uuid: 81ef07eb6ee448f6b4faf89d79b8abce
+              name: '{#IFNAME}: checksum errors received'
+              type: DEPENDENT
+              key: 'mtx.port.infcs[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: /s
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.14988.1.1.14.1.1.45.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+              master_item:
+                key: mtx.walk.if
+              tags:
+                - tag: component
+                  value: port
+            - uuid: 31a4e0d600ed4a08b3e65952ec371d74
+              name: '{#IFNAME}: length errors received'
+              type: DEPENDENT
+              key: 'mtx.port.inlen[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: /s
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.14988.1.1.14.1.1.51.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+              master_item:
+                key: mtx.walk.if
+              tags:
+                - tag: component
+                  value: port
+            - uuid: c888cbe8f73d442d8a024ffeefdb212a
+              name: '{#IFNAME}: multicasts received'
+              type: DEPENDENT
+              key: 'mtx.port.inmcast[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: /s
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.14988.1.1.14.1.1.44.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+              master_item:
+                key: mtx.walk.if
+              tags:
+                - tag: component
+                  value: port
+            - uuid: 5693ef5f385b475b8e5035461418eb8e
+              name: '{#IFNAME}: receive overflows'
+              type: DEPENDENT
+              key: 'mtx.port.inover[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: /s
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.14988.1.1.14.1.1.48.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+              master_item:
+                key: mtx.walk.if
+              tags:
+                - tag: component
+                  value: port
+            - uuid: 95eb66a77adb49f8b2855f6875c654ea
+              name: '{#IFNAME}: pause signals received'
+              type: DEPENDENT
+              key: 'mtx.port.inpause[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: /s
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.14988.1.1.14.1.1.43.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+              master_item:
+                key: mtx.walk.if
+              tags:
+                - tag: component
+                  value: port
+            - uuid: e36abba07fc04575b3489408ad378305
+              name: '{#IFNAME}: packets received'
+              type: DEPENDENT
+              key: 'mtx.port.inpkts[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: /s
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.14988.1.1.14.1.1.32.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+              master_item:
+                key: mtx.walk.if
+              tags:
+                - tag: component
+                  value: port
+            - uuid: 9379c5615c9d4b409963b1043692ef7e
+              name: '{#IFNAME}: received'
+              type: DEPENDENT
+              key: 'mtx.port.in[{#SNMPINDEX}]'
+              units: bps
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.14988.1.1.14.1.1.31.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+                - type: MULTIPLIER
+                  parameters:
+                    - '8'
+              master_item:
+                key: mtx.walk.if
+              tags:
+                - tag: component
+                  value: port
+            - uuid: 0ecf7f36a7aa4b2cb6dae393830b83aa
+              name: '{#IFNAME}: links lost since restart'
+              type: DEPENDENT
+              key: 'mtx.port.linkdowns[{#SNMPINDEX}]'
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.14988.1.1.14.1.1.90.{#SNMPINDEX}'
+                    - '0'
+              master_item:
+                key: mtx.walk.if
+              tags:
+                - tag: component
+                  value: port
+            - uuid: e5bb8d98196047d1be53f81ef3135457
+              name: '{#IFNAME}: broadcasts sent'
+              type: DEPENDENT
+              key: 'mtx.port.outbcast[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: /s
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.14988.1.1.14.1.1.72.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+              master_item:
+                key: mtx.walk.if
+              tags:
+                - tag: component
+                  value: port
+            - uuid: 98323464e7834e79a354de2fdad08a1f
+              name: '{#IFNAME}: send drops'
+              type: DEPENDENT
+              key: 'mtx.port.outdrop[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: /s
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.14988.1.1.14.1.1.85.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+              master_item:
+                key: mtx.walk.if
+              tags:
+                - tag: component
+                  value: port
+            - uuid: 5045491c65514c4fb7dd047d4eba3cf1
+              name: '{#IFNAME}: multicasts sent'
+              type: DEPENDENT
+              key: 'mtx.port.outmcast[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: /s
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.14988.1.1.14.1.1.74.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+              master_item:
+                key: mtx.walk.if
+              tags:
+                - tag: component
+                  value: port
+            - uuid: 2ac2b8ca88c84c6dbdb8f42e2aeafd3b
+              name: '{#IFNAME}: pause signals sent'
+              type: DEPENDENT
+              key: 'mtx.port.outpause[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: /s
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.14988.1.1.14.1.1.73.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+              master_item:
+                key: mtx.walk.if
+              tags:
+                - tag: component
+                  value: port
+            - uuid: 1669615713734223aa12c627186d0a11
+              name: '{#IFNAME}: packets sent'
+              type: DEPENDENT
+              key: 'mtx.port.outpkts[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: /s
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.14988.1.1.14.1.1.62.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+              master_item:
+                key: mtx.walk.if
+              tags:
+                - tag: component
+                  value: port
+            - uuid: 4f219ec266214eae971f074a4a03322c
+              name: '{#IFNAME}: sent'
+              type: DEPENDENT
+              key: 'mtx.port.out[{#SNMPINDEX}]'
+              units: bps
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.14988.1.1.14.1.1.61.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+                - type: MULTIPLIER
+                  parameters:
+                    - '8'
+              master_item:
+                key: mtx.walk.if
+              tags:
+                - tag: component
+                  value: port
+            - uuid: 5f7f038d9ed04657a1cca6403b6b7507
+              name: '{#IFNAME}: status (1 = up, 2 = down, 6 = empty)'
+              type: DEPENDENT
+              key: 'mtx.port.status[{#SNMPINDEX}]'
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.2.1.2.2.1.8.{#SNMPINDEX}'
+                    - '0'
+              master_item:
+                key: mtx.walk.if
+              tags:
+                - tag: component
+                  value: port
+          master_item:
+            key: mtx.walk.if
+          preprocessing:
+            - type: SNMP_WALK_TO_JSON
+              parameters:
+                - '{#IFNAME}'
+                - 1.3.6.1.4.1.14988.1.1.14.1.1.2
+                - '0'
+                - '{#STATUS}'
+                - 1.3.6.1.2.1.2.2.1.8
+                - '0'
+        - uuid: 4058942c103b4be6b22f7188738d74eb
+          name: Power
+          type: DEPENDENT
+          key: mtx.power.discovery
+          filter:
+            conditions:
+              - macro: '{#UNIT}'
+                value: ^5$
+          lifetime_type: DELETE_NEVER
+          enabled_lifetime_type: DISABLE_NEVER
+          item_prototypes:
+            - uuid: a78a5004dce44d02afcbdddac462b7e8
+              name: 'Power: {#SENSOR}'
+              type: DEPENDENT
+              key: 'mtx.power[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: W
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.14988.1.1.3.100.1.3.{#SNMPINDEX}'
+                    - '0'
+                - type: MULTIPLIER
+                  parameters:
+                    - '0.1'
+              master_item:
+                key: mtx.walk.health
+              tags:
+                - tag: component
+                  value: health
+          master_item:
+            key: mtx.walk.health
+          preprocessing:
+            - type: SNMP_WALK_TO_JSON
+              parameters:
+                - '{#SENSOR}'
+                - 1.3.6.1.4.1.14988.1.1.3.100.1.2
+                - '0'
+                - '{#UNIT}'
+                - 1.3.6.1.4.1.14988.1.1.3.100.1.4
+                - '0'
+        - uuid: 4489679e9c78429abdd10dd284385381
+          name: States
+          type: DEPENDENT
+          key: mtx.state.discovery
+          filter:
+            conditions:
+              - macro: '{#UNIT}'
+                value: ^6$
+          lifetime_type: DELETE_NEVER
+          enabled_lifetime_type: DISABLE_NEVER
+          item_prototypes:
+            - uuid: 1f67f1ba9e4041e2ba1950602d31dc0b
+              name: 'State: {#SENSOR}'
+              type: DEPENDENT
+              key: 'mtx.state[{#SNMPINDEX}]'
+              valuemap:
+                name: 'MikroTik state'
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.14988.1.1.3.100.1.3.{#SNMPINDEX}'
+                    - '0'
+              master_item:
+                key: mtx.walk.health
+              tags:
+                - tag: component
+                  value: health
+              trigger_prototypes:
+                - uuid: 7692ff52341c4ec8a7b7601b607a0034
+                  expression: 'min(/MikroTik CRS804 by SNMP/mtx.state[{#SNMPINDEX}],3m)>0'
+                  name: 'MikroTik: {#SENSOR} is not OK'
+                  status: DISABLED
+                  priority: HIGH
+                  tags:
+                    - tag: component
+                      value: health
+          master_item:
+            key: mtx.walk.health
+          preprocessing:
+            - type: SNMP_WALK_TO_JSON
+              parameters:
+                - '{#SENSOR}'
+                - 1.3.6.1.4.1.14988.1.1.3.100.1.2
+                - '0'
+                - '{#UNIT}'
+                - 1.3.6.1.4.1.14988.1.1.3.100.1.4
+                - '0'
+        - uuid: f96b3842451e42ae8fa3b3e51e573dda
+          name: Temperatures
+          type: DEPENDENT
+          key: mtx.temp.discovery
+          filter:
+            conditions:
+              - macro: '{#UNIT}'
+                value: ^1$
+          lifetime_type: DELETE_NEVER
+          enabled_lifetime_type: DISABLE_NEVER
+          item_prototypes:
+            - uuid: e2a2d1204f9d47c78606c4d185217221
+              name: 'Temperature: {#SENSOR}'
+              type: DEPENDENT
+              key: 'mtx.temp[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: °C
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.14988.1.1.3.100.1.3.{#SNMPINDEX}'
+                    - '0'
+              master_item:
+                key: mtx.walk.health
+              tags:
+                - tag: component
+                  value: health
+              trigger_prototypes:
+                - uuid: 608ae97a0987442daa47cb8be18e0625
+                  expression: 'min(/MikroTik CRS804 by SNMP/mtx.temp[{#SNMPINDEX}],10m)>{$MTX.TEMP.WARN}'
+                  name: 'MikroTik: {#SENSOR} above {$MTX.TEMP.WARN} C for 10 minutes'
+                  status: DISABLED
+                  priority: WARNING
+                  tags:
+                    - tag: component
+                      value: health
+          master_item:
+            key: mtx.walk.health
+          preprocessing:
+            - type: SNMP_WALK_TO_JSON
+              parameters:
+                - '{#SENSOR}'
+                - 1.3.6.1.4.1.14988.1.1.3.100.1.2
+                - '0'
+                - '{#UNIT}'
+                - 1.3.6.1.4.1.14988.1.1.3.100.1.4
+                - '0'
+        - uuid: 1a04410bf04e47288bb065dd142d1e3c
+          name: Voltages
+          type: DEPENDENT
+          key: mtx.volt.discovery
+          filter:
+            conditions:
+              - macro: '{#UNIT}'
+                value: ^3$
+          lifetime_type: DELETE_NEVER
+          enabled_lifetime_type: DISABLE_NEVER
+          item_prototypes:
+            - uuid: 2c9c2d6f8c6d48b4b43a76b4546cb8d2
+              name: 'Voltage: {#SENSOR}'
+              type: DEPENDENT
+              key: 'mtx.volt[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: V
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.14988.1.1.3.100.1.3.{#SNMPINDEX}'
+                    - '0'
+                - type: MULTIPLIER
+                  parameters:
+                    - '0.1'
+              master_item:
+                key: mtx.walk.health
+              tags:
+                - tag: component
+                  value: health
+          master_item:
+            key: mtx.walk.health
+          preprocessing:
+            - type: SNMP_WALK_TO_JSON
+              parameters:
+                - '{#SENSOR}'
+                - 1.3.6.1.4.1.14988.1.1.3.100.1.2
+                - '0'
+                - '{#UNIT}'
+                - 1.3.6.1.4.1.14988.1.1.3.100.1.4
+                - '0'
+      macros:
+        - macro: '{$MTX.CPU.WARN}'
+          value: '90'
+          description: 'CPU warning, % for 10 minutes.'
+        - macro: '{$MTX.MEM.WARN}'
+          value: '90'
+          description: 'Memory warning, % for 10 minutes.'
+        - macro: '{$MTX.PORT.MATCHES}'
+          value: '^(ether|s?fp|q?sfp)'
+          description: 'Ports to collect, by name.'
+        - macro: '{$MTX.PORT.STATUS.NOT_MATCHES}'
+          value: ^6$
+          description: '6 = nothing in the cage. Such ports are skipped until a module or cable is plugged in.'
+        - macro: '{$MTX.TEMP.WARN}'
+          value: '80'
+          description: 'Temperature warning in C for 10 minutes.'
+      valuemaps:
+        - uuid: 75af3f8ae57e4fa6a9a279b0fec7df98
+          name: 'MikroTik state'
+          mappings:
+            - value: '0'
+              newvalue: OK
+            - value: '1'
+              newvalue: FAILED
+            - type: DEFAULT
+              newvalue: UNKNOWN

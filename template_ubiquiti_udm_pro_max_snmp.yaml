@@ -1,0 +1,1204 @@
+zabbix_export:
+  version: '8.0'
+  template_groups:
+    - uuid: 36bff6c29af64692839d077febfc7079
+      name: 'Templates/Network devices'
+  templates:
+    - uuid: 056d9473092446038bf0882af08723cd
+      template: 'Ubiquiti UniFi Dream Machine Pro Max by SNMP'
+      name: 'Ubiquiti UniFi Dream Machine Pro Max by SNMP'
+      description: |
+        UniFi Dream Machine Pro Max (UniFi OS gateway) by SNMP v3 or v2c. No scripts.
+        CPU by type of work, memory without cache, load, temperatures, fans, voltages, SSD and flash activity, every port with 64-bit counters, and IP/TCP/UDP/ICMP activity.
+        Tested on a UDM Pro Max with UniFi OS 6.0.19 and Zabbix 8.0. Turn SNMP on in UniFi, then add an SNMP interface to the host.
+        Triggers come disabled: check the limits in the macros, then enable the ones you want.
+      groups:
+        - name: 'Templates/Network devices'
+      items:
+        - uuid: 7ae31c3fe14a4c8e9919e139b35282cf
+          name: 'CPU: waiting for storage'
+          type: DEPENDENT
+          key: udm.cpu.iowait
+          value_type: FLOAT
+          units: '%'
+          description: 'Share of all cores, from the UCD-SNMP-MIB tick counters (100 ticks per second per core).'
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.2021.11.54.0
+                - '0'
+            - type: CHANGE_PER_SECOND
+            - type: JAVASCRIPT
+              parameters:
+                - 'return Math.min(100, value / {$UDM.CPU.CORES});'
+          master_item:
+            key: udm.walk.system
+          tags:
+            - tag: component
+              value: cpu
+        - uuid: ce4e5ce96b84466abe61a118fc5b50dd
+          name: 'CPU: low-priority programs'
+          type: DEPENDENT
+          key: udm.cpu.nice
+          value_type: FLOAT
+          units: '%'
+          description: 'Share of all cores, from the UCD-SNMP-MIB tick counters (100 ticks per second per core).'
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.2021.11.51.0
+                - '0'
+            - type: CHANGE_PER_SECOND
+            - type: JAVASCRIPT
+              parameters:
+                - 'return Math.min(100, value / {$UDM.CPU.CORES});'
+          master_item:
+            key: udm.walk.system
+          tags:
+            - tag: component
+              value: cpu
+        - uuid: 2c0ab93b1ccf43dfbf5115c9a3a903e0
+          name: 'CPU: network interrupts'
+          type: DEPENDENT
+          key: udm.cpu.softirq
+          value_type: FLOAT
+          units: '%'
+          description: 'Software interrupts: mostly packet handling.'
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.2021.11.61.0
+                - '0'
+            - type: CHANGE_PER_SECOND
+            - type: JAVASCRIPT
+              parameters:
+                - 'return Math.min(100, value / {$UDM.CPU.CORES});'
+          master_item:
+            key: udm.walk.system
+          tags:
+            - tag: component
+              value: cpu
+        - uuid: 765e8c1658b841ca94e03bffd80ffda2
+          name: 'CPU: system'
+          type: DEPENDENT
+          key: udm.cpu.system
+          value_type: FLOAT
+          units: '%'
+          description: 'Share of all cores, from the UCD-SNMP-MIB tick counters (100 ticks per second per core).'
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.2021.11.52.0
+                - '0'
+            - type: CHANGE_PER_SECOND
+            - type: JAVASCRIPT
+              parameters:
+                - 'return Math.min(100, value / {$UDM.CPU.CORES});'
+          master_item:
+            key: udm.walk.system
+          tags:
+            - tag: component
+              value: cpu
+        - uuid: 063db741ffad41d4a9dfc77d694d4a52
+          name: 'CPU: user programs'
+          type: DEPENDENT
+          key: udm.cpu.user
+          value_type: FLOAT
+          units: '%'
+          description: 'Share of all cores, from the UCD-SNMP-MIB tick counters (100 ticks per second per core).'
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.2021.11.50.0
+                - '0'
+            - type: CHANGE_PER_SECOND
+            - type: JAVASCRIPT
+              parameters:
+                - 'return Math.min(100, value / {$UDM.CPU.CORES});'
+          master_item:
+            key: udm.walk.system
+          tags:
+            - tag: component
+              value: cpu
+        - uuid: 0f2fe92aee0f4674b7d378f2a24ee046
+          name: 'CPU: total used'
+          type: DEPENDENT
+          key: udm.cpu.util
+          value_type: FLOAT
+          units: '%'
+          description: '100 minus idle, all cores.'
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.2021.11.53.0
+                - '0'
+            - type: CHANGE_PER_SECOND
+            - type: JAVASCRIPT
+              parameters:
+                - 'return Math.max(0, Math.min(100, 100 - value / {$UDM.CPU.CORES}));'
+          master_item:
+            key: udm.walk.system
+          tags:
+            - tag: component
+              value: cpu
+          triggers:
+            - uuid: e5fcc9257b414ad499aea0151b0462a2
+              expression: 'min(/Ubiquiti UniFi Dream Machine Pro Max by SNMP/udm.cpu.util,10m)>{$UDM.CPU.WARN}'
+              name: 'UDM: CPU above {$UDM.CPU.WARN}% for 10 minutes'
+              status: DISABLED
+              priority: WARNING
+              tags:
+                - tag: component
+                  value: health
+        - uuid: b9ce0972b2f84988a5e9102f3466666c
+          name: 'Context switches per second'
+          type: DEPENDENT
+          key: udm.ctxt
+          value_type: FLOAT
+          units: /s
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.2021.11.60.0
+                - '0'
+            - type: CHANGE_PER_SECOND
+          master_item:
+            key: udm.walk.system
+          tags:
+            - tag: component
+              value: cpu
+        - uuid: 3c74fa3d9ada4f72afc451e05905e860
+          name: 'ICMP messages received'
+          type: DEPENDENT
+          key: udm.icmp.in
+          value_type: FLOAT
+          units: /s
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.2.1.5.1.0
+                - '0'
+            - type: CHANGE_PER_SECOND
+          master_item:
+            key: udm.walk.net
+          tags:
+            - tag: component
+              value: network
+        - uuid: 5ef58b81bd6744d7a04268a0c9643e13
+          name: 'ICMP messages sent'
+          type: DEPENDENT
+          key: udm.icmp.out
+          value_type: FLOAT
+          units: /s
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.2.1.5.14.0
+                - '0'
+            - type: CHANGE_PER_SECOND
+          master_item:
+            key: udm.walk.net
+          tags:
+            - tag: component
+              value: network
+        - uuid: 9a0b09837b894c0b93c7c9daf5616fa6
+          name: 'Interrupts per second'
+          type: DEPENDENT
+          key: udm.interrupts
+          value_type: FLOAT
+          units: /s
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.2021.11.59.0
+                - '0'
+            - type: CHANGE_PER_SECOND
+          master_item:
+            key: udm.walk.system
+          tags:
+            - tag: component
+              value: cpu
+        - uuid: 7b05f0559fe14c3da50a57760148bcf3
+          name: 'IP packets forwarded'
+          type: DEPENDENT
+          key: udm.ip.forwarded
+          value_type: FLOAT
+          units: /s
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.2.1.4.6.0
+                - '0'
+            - type: CHANGE_PER_SECOND
+          master_item:
+            key: udm.walk.net
+          tags:
+            - tag: component
+              value: network
+        - uuid: 2899548724654a488c729aee1a318908
+          name: 'IP packets received'
+          type: DEPENDENT
+          key: udm.ip.in
+          value_type: FLOAT
+          units: /s
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.2.1.4.3.0
+                - '0'
+            - type: CHANGE_PER_SECOND
+          master_item:
+            key: udm.walk.net
+          tags:
+            - tag: component
+              value: network
+        - uuid: ad7c0ad525ab4cfe96e8aa4ad6a42e19
+          name: 'IP packets sent by the router'
+          type: DEPENDENT
+          key: udm.ip.out
+          value_type: FLOAT
+          units: /s
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.2.1.4.10.0
+                - '0'
+            - type: CHANGE_PER_SECOND
+          master_item:
+            key: udm.walk.net
+          tags:
+            - tag: component
+              value: network
+        - uuid: 8a892ee0e53a4108950a13f92eefb2cb
+          name: 'IP packets dropped on sending'
+          type: DEPENDENT
+          key: udm.ip.outdiscards
+          value_type: FLOAT
+          units: /s
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.2.1.4.11.0
+                - '0'
+            - type: CHANGE_PER_SECOND
+          master_item:
+            key: udm.walk.net
+          tags:
+            - tag: component
+              value: network
+        - uuid: 9e5edda63dd945aebe24ca0d2eae31c5
+          name: 'Load average, 1 min'
+          type: DEPENDENT
+          key: udm.load1
+          value_type: FLOAT
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.2021.10.1.3.1
+                - '0'
+          master_item:
+            key: udm.walk.system
+          tags:
+            - tag: component
+              value: cpu
+        - uuid: 86b7bb0e8d184380ae0303d40693f5b7
+          name: 'Load average, 5 min'
+          type: DEPENDENT
+          key: udm.load5
+          value_type: FLOAT
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.2021.10.1.3.2
+                - '0'
+          master_item:
+            key: udm.walk.system
+          tags:
+            - tag: component
+              value: cpu
+        - uuid: 7584566457994e2a9666e62e759b5bfc
+          name: 'Load average, 15 min'
+          type: DEPENDENT
+          key: udm.load15
+          value_type: FLOAT
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.2021.10.1.3.3
+                - '0'
+          master_item:
+            key: udm.walk.system
+          tags:
+            - tag: component
+              value: cpu
+        - uuid: ad475612b885423cae17e20356a0def4
+          name: 'Memory: available'
+          type: DEPENDENT
+          key: udm.mem.available
+          units: B
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.2021.4.27.0
+                - '0'
+            - type: MULTIPLIER
+              parameters:
+                - '1024'
+          master_item:
+            key: udm.walk.system
+          tags:
+            - tag: component
+              value: memory
+        - uuid: 91f1692f4baf4dbc8ba63fcea1ce512a
+          name: 'Memory: buffers'
+          type: DEPENDENT
+          key: udm.mem.buffers
+          units: B
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.2021.4.14.0
+                - '0'
+            - type: MULTIPLIER
+              parameters:
+                - '1024'
+          master_item:
+            key: udm.walk.system
+          tags:
+            - tag: component
+              value: memory
+        - uuid: 4688a20c318e4cfb9659ced1a9250964
+          name: 'Memory: cached'
+          type: DEPENDENT
+          key: udm.mem.cached
+          units: B
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.2021.4.15.0
+                - '0'
+            - type: MULTIPLIER
+              parameters:
+                - '1024'
+          master_item:
+            key: udm.walk.system
+          tags:
+            - tag: component
+              value: memory
+        - uuid: f9113c21268f4664a5470b09d594b9ce
+          name: 'Memory: free'
+          type: DEPENDENT
+          key: udm.mem.free
+          units: B
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.2021.4.6.0
+                - '0'
+            - type: MULTIPLIER
+              parameters:
+                - '1024'
+          master_item:
+            key: udm.walk.system
+          tags:
+            - tag: component
+              value: memory
+        - uuid: 6f386379e7ac4417a8ba6e80ff8eac0e
+          name: 'Memory: shared'
+          type: DEPENDENT
+          key: udm.mem.shared
+          units: B
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.2021.4.13.0
+                - '0'
+            - type: MULTIPLIER
+              parameters:
+                - '1024'
+          master_item:
+            key: udm.walk.system
+          tags:
+            - tag: component
+              value: memory
+        - uuid: 8e47720ac4f5496e89c061cde3e1969b
+          name: 'Memory: total'
+          type: DEPENDENT
+          key: udm.mem.total
+          units: B
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.2021.4.5.0
+                - '0'
+            - type: MULTIPLIER
+              parameters:
+                - '1024'
+          master_item:
+            key: udm.walk.system
+          tags:
+            - tag: component
+              value: memory
+        - uuid: 5b42c988cdca498296c89778b1263b12
+          name: 'Memory: used'
+          type: CALCULATED
+          key: udm.mem.util
+          value_type: FLOAT
+          units: '%'
+          params: '100*(last(//udm.mem.total)-last(//udm.mem.available))/last(//udm.mem.total)'
+          description: 'Leaves out cache and buffers the router can give back, so it matches the UniFi app.'
+          tags:
+            - tag: component
+              value: memory
+          triggers:
+            - uuid: 05731c3470774b778fc1e8e6eba43316
+              expression: 'min(/Ubiquiti UniFi Dream Machine Pro Max by SNMP/udm.mem.util,10m)>{$UDM.MEM.WARN}'
+              name: 'UDM: memory above {$UDM.MEM.WARN}% for 10 minutes'
+              status: DISABLED
+              priority: WARNING
+              tags:
+                - tag: component
+                  value: health
+        - uuid: 910947ccf84d4fa79c6f75cb283cd8c1
+          name: 'Devices in the address table (ARP)'
+          type: DEPENDENT
+          key: udm.neighbors
+          description: 'Live entries (dynamic or static) in the router''s ARP table.'
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - 'var m = value.match(/^\.?1\.3\.6\.1\.2\.1\.4\.22\.1\.4\.\S+ = \S+ (3|4)\s*$/gm); return m ? m.length : 0;'
+          master_item:
+            key: udm.walk.net
+          tags:
+            - tag: component
+              value: network
+        - uuid: 83d9a11d66d945288302c5ac5cb427d3
+          name: 'Swap: free'
+          type: DEPENDENT
+          key: udm.swap.free
+          units: B
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.2021.4.4.0
+                - '0'
+            - type: MULTIPLIER
+              parameters:
+                - '1024'
+          master_item:
+            key: udm.walk.system
+          tags:
+            - tag: component
+              value: memory
+        - uuid: cac3533196694af1aa78874c49379795
+          name: 'Swap: total'
+          type: DEPENDENT
+          key: udm.swap.total
+          units: B
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.2021.4.3.0
+                - '0'
+            - type: MULTIPLIER
+              parameters:
+                - '1024'
+          master_item:
+            key: udm.walk.system
+          tags:
+            - tag: component
+              value: memory
+        - uuid: f93012468b7543e88c8241755c96d9dd
+          name: 'Swap: used'
+          type: CALCULATED
+          key: udm.swap.util
+          value_type: FLOAT
+          units: '%'
+          params: '100*(last(//udm.swap.total)-last(//udm.swap.free))/(last(//udm.swap.total)+(last(//udm.swap.total)=0))'
+          tags:
+            - tag: component
+              value: memory
+        - uuid: a2d790a1ac834e318901c9a4930c912d
+          name: 'TCP connections opened by the router'
+          type: DEPENDENT
+          key: udm.tcp.active
+          value_type: FLOAT
+          units: /s
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.2.1.6.5.0
+                - '0'
+            - type: CHANGE_PER_SECOND
+          master_item:
+            key: udm.walk.net
+          tags:
+            - tag: component
+              value: network
+        - uuid: c8f1f7be84db49d6b9aa1b683a719e4e
+          name: 'TCP connections open on the router'
+          type: DEPENDENT
+          key: udm.tcp.established
+          description: 'The router''s own connections, not the ones passing through it.'
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.2.1.6.9.0
+                - '0'
+          master_item:
+            key: udm.walk.net
+          tags:
+            - tag: component
+              value: network
+        - uuid: 5e4c03bab5c842a19444cc2a24cdb17b
+          name: 'TCP connection attempts failed'
+          type: DEPENDENT
+          key: udm.tcp.failed
+          value_type: FLOAT
+          units: /s
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.2.1.6.7.0
+                - '0'
+            - type: CHANGE_PER_SECOND
+          master_item:
+            key: udm.walk.net
+          tags:
+            - tag: component
+              value: network
+        - uuid: 925018b80db041fa821d8763bc581130
+          name: 'TCP segments received'
+          type: DEPENDENT
+          key: udm.tcp.in
+          value_type: FLOAT
+          units: /s
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.2.1.6.10.0
+                - '0'
+            - type: CHANGE_PER_SECOND
+          master_item:
+            key: udm.walk.net
+          tags:
+            - tag: component
+              value: network
+        - uuid: 5e5ce5ae55be4a5881d56a1777f2dad8
+          name: 'TCP segments sent'
+          type: DEPENDENT
+          key: udm.tcp.out
+          value_type: FLOAT
+          units: /s
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.2.1.6.11.0
+                - '0'
+            - type: CHANGE_PER_SECOND
+          master_item:
+            key: udm.walk.net
+          tags:
+            - tag: component
+              value: network
+        - uuid: 5ae6376bc1e64ed693b89c835326fa9c
+          name: 'TCP connections accepted by the router'
+          type: DEPENDENT
+          key: udm.tcp.passive
+          value_type: FLOAT
+          units: /s
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.2.1.6.6.0
+                - '0'
+            - type: CHANGE_PER_SECOND
+          master_item:
+            key: udm.walk.net
+          tags:
+            - tag: component
+              value: network
+        - uuid: bb1cbc5f29b642848046ceecb5ba0e4b
+          name: 'TCP connections reset'
+          type: DEPENDENT
+          key: udm.tcp.resets
+          value_type: FLOAT
+          units: /s
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.2.1.6.8.0
+                - '0'
+            - type: CHANGE_PER_SECOND
+          master_item:
+            key: udm.walk.net
+          tags:
+            - tag: component
+              value: network
+        - uuid: d9c0c85c13a9497babe1ed5eeb755224
+          name: 'TCP segments sent again'
+          type: DEPENDENT
+          key: udm.tcp.retrans
+          value_type: FLOAT
+          units: /s
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.2.1.6.12.0
+                - '0'
+            - type: CHANGE_PER_SECOND
+          master_item:
+            key: udm.walk.net
+          tags:
+            - tag: component
+              value: network
+        - uuid: eaae731202634d5fbba054de8741bef4
+          name: 'UDP receive errors'
+          type: DEPENDENT
+          key: udm.udp.errors
+          value_type: FLOAT
+          units: /s
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.2.1.7.3.0
+                - '0'
+            - type: CHANGE_PER_SECOND
+          master_item:
+            key: udm.walk.net
+          tags:
+            - tag: component
+              value: network
+        - uuid: 1c85e7f7c1f3481696cf3436a526f6e5
+          name: 'UDP packets received'
+          type: DEPENDENT
+          key: udm.udp.in
+          value_type: FLOAT
+          units: /s
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.2.1.7.1.0
+                - '0'
+            - type: CHANGE_PER_SECOND
+          master_item:
+            key: udm.walk.net
+          tags:
+            - tag: component
+              value: network
+        - uuid: 334c27d48fc246729a3b0a3239e75a87
+          name: 'UDP packets to a closed port'
+          type: DEPENDENT
+          key: udm.udp.noport
+          value_type: FLOAT
+          units: /s
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.2.1.7.2.0
+                - '0'
+            - type: CHANGE_PER_SECOND
+          master_item:
+            key: udm.walk.net
+          tags:
+            - tag: component
+              value: network
+        - uuid: 91ebb70dd64243fb8cdc67f4da56aced
+          name: 'UDP packets sent'
+          type: DEPENDENT
+          key: udm.udp.out
+          value_type: FLOAT
+          units: /s
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.2.1.7.4.0
+                - '0'
+            - type: CHANGE_PER_SECOND
+          master_item:
+            key: udm.walk.net
+          tags:
+            - tag: component
+              value: network
+        - uuid: 3ad54c95789646768f57a032f2012413
+          name: 'SNMP walk: storage activity'
+          type: SNMP_AGENT
+          snmp_oid: 'walk[1.3.6.1.4.1.2021.13.15.1.1.2,1.3.6.1.4.1.2021.13.15.1.1.5,1.3.6.1.4.1.2021.13.15.1.1.6,1.3.6.1.4.1.2021.13.15.1.1.12,1.3.6.1.4.1.2021.13.15.1.1.13]'
+          key: udm.walk.disk
+          history: '0'
+          value_type: TEXT
+          tags:
+            - tag: component
+              value: raw
+        - uuid: aea039cee5f84fdf820696ef528fe1e3
+          name: 'SNMP walk: ports'
+          type: SNMP_AGENT
+          snmp_oid: 'walk[1.3.6.1.2.1.2.2.1.8,1.3.6.1.2.1.2.2.1.13,1.3.6.1.2.1.2.2.1.14,1.3.6.1.2.1.2.2.1.19,1.3.6.1.2.1.2.2.1.20,1.3.6.1.2.1.31.1.1.1.1,1.3.6.1.2.1.31.1.1.1.6,1.3.6.1.2.1.31.1.1.1.7,1.3.6.1.2.1.31.1.1.1.10,1.3.6.1.2.1.31.1.1.1.11,1.3.6.1.2.1.31.1.1.1.15]'
+          key: udm.walk.if
+          history: '0'
+          value_type: TEXT
+          tags:
+            - tag: component
+              value: raw
+        - uuid: 61c43fc557b34914bfdf91cc2c28cdc0
+          name: 'SNMP walk: IP, TCP, UDP, ICMP'
+          type: SNMP_AGENT
+          snmp_oid: 'walk[1.3.6.1.2.1.4.3,1.3.6.1.2.1.4.6,1.3.6.1.2.1.4.8,1.3.6.1.2.1.4.9,1.3.6.1.2.1.4.10,1.3.6.1.2.1.4.11,1.3.6.1.2.1.5.1,1.3.6.1.2.1.5.14,1.3.6.1.2.1.6.5,1.3.6.1.2.1.6.6,1.3.6.1.2.1.6.7,1.3.6.1.2.1.6.8,1.3.6.1.2.1.6.9,1.3.6.1.2.1.6.10,1.3.6.1.2.1.6.11,1.3.6.1.2.1.6.12,1.3.6.1.2.1.7.1,1.3.6.1.2.1.7.2,1.3.6.1.2.1.7.3,1.3.6.1.2.1.7.4,1.3.6.1.2.1.4.22.1.4]'
+          key: udm.walk.net
+          history: '0'
+          value_type: TEXT
+          tags:
+            - tag: component
+              value: raw
+        - uuid: f22459306637412e9cb46cac31914287
+          name: 'SNMP walk: CPU, memory, load, sensors'
+          type: SNMP_AGENT
+          snmp_oid: 'walk[1.3.6.1.4.1.2021.4,1.3.6.1.4.1.2021.10.1.3,1.3.6.1.4.1.2021.11,1.3.6.1.4.1.2021.13.16.2,1.3.6.1.4.1.2021.13.16.3,1.3.6.1.4.1.2021.13.16.4]'
+          key: udm.walk.system
+          history: '0'
+          value_type: TEXT
+          tags:
+            - tag: component
+              value: raw
+      discovery_rules:
+        - uuid: 54f41716009b4d37ac362a61c2a04480
+          name: 'Storage devices'
+          type: DEPENDENT
+          key: udm.disk.discovery
+          filter:
+            conditions:
+              - macro: '{#DISK}'
+                value: '{$UDM.DISK.MATCHES}'
+          lifetime_type: DELETE_NEVER
+          enabled_lifetime_type: DISABLE_NEVER
+          item_prototypes:
+            - uuid: 3c94ff04ed4b4a309011969ed34c76d4
+              name: 'Storage {#DISK}: reads'
+              type: DEPENDENT
+              key: 'udm.disk.reads[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: /s
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.2021.13.15.1.1.5.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+              master_item:
+                key: udm.walk.disk
+              tags:
+                - tag: component
+                  value: storage
+            - uuid: 2e24c281a8f24a29a7009ece4eaf0a48
+              name: 'Storage {#DISK}: read'
+              type: DEPENDENT
+              key: 'udm.disk.read[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: Bps
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.2021.13.15.1.1.12.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+              master_item:
+                key: udm.walk.disk
+              tags:
+                - tag: component
+                  value: storage
+            - uuid: e18ca61906ac415f94a83e40dacc6d55
+              name: 'Storage {#DISK}: writes'
+              type: DEPENDENT
+              key: 'udm.disk.writes[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: /s
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.2021.13.15.1.1.6.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+              master_item:
+                key: udm.walk.disk
+              tags:
+                - tag: component
+                  value: storage
+            - uuid: 3396191d11ec4c19986fa4e4292ad064
+              name: 'Storage {#DISK}: written'
+              type: DEPENDENT
+              key: 'udm.disk.write[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: Bps
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.2021.13.15.1.1.13.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+              master_item:
+                key: udm.walk.disk
+              tags:
+                - tag: component
+                  value: storage
+          master_item:
+            key: udm.walk.disk
+          preprocessing:
+            - type: SNMP_WALK_TO_JSON
+              parameters:
+                - '{#DISK}'
+                - 1.3.6.1.4.1.2021.13.15.1.1.2
+                - '0'
+        - uuid: 30d6972bc8d04443a90e559dd5c6781a
+          name: Fans
+          type: DEPENDENT
+          key: udm.fan.discovery
+          filter:
+            conditions:
+              - macro: '{#VALUE}'
+                value: '{$UDM.SENSOR.NOT_MATCHES}'
+                operator: NOT_MATCHES_REGEX
+          lifetime_type: DELETE_NEVER
+          enabled_lifetime_type: DISABLE_NEVER
+          item_prototypes:
+            - uuid: ed4555aa31da4287861dfcbe213ba948
+              name: 'Fan speed: {#SENSOR}'
+              type: DEPENDENT
+              key: 'udm.fan[{#SNMPINDEX}]'
+              units: '!rpm'
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.2021.13.16.3.1.3.{#SNMPINDEX}'
+                    - '0'
+              master_item:
+                key: udm.walk.system
+              tags:
+                - tag: component
+                  value: fan
+              trigger_prototypes:
+                - uuid: 5bdf878984f14035927d29780e487473
+                  expression: 'max(/Ubiquiti UniFi Dream Machine Pro Max by SNMP/udm.fan[{#SNMPINDEX}],10m)=0'
+                  name: 'UDM: {#SENSOR} has stopped'
+                  status: DISABLED
+                  priority: AVERAGE
+                  tags:
+                    - tag: component
+                      value: health
+          master_item:
+            key: udm.walk.system
+          preprocessing:
+            - type: SNMP_WALK_TO_JSON
+              parameters:
+                - '{#SENSOR}'
+                - 1.3.6.1.4.1.2021.13.16.3.1.2
+                - '0'
+                - '{#VALUE}'
+                - 1.3.6.1.4.1.2021.13.16.3.1.3
+                - '0'
+        - uuid: 3f6a1f14524747ac860f10c597642a53
+          name: Ports
+          type: DEPENDENT
+          key: udm.if.discovery
+          filter:
+            conditions:
+              - macro: '{#IFNAME}'
+                value: '{$UDM.IF.MATCHES}'
+          lifetime_type: DELETE_NEVER
+          enabled_lifetime_type: DISABLE_NEVER
+          item_prototypes:
+            - uuid: df366c1234f341d996385f907ede9da5
+              name: 'Port {#IFNAME}: receive drops'
+              type: DEPENDENT
+              key: 'udm.if.indrop[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: /s
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.2.1.2.2.1.13.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+              master_item:
+                key: udm.walk.if
+              tags:
+                - tag: component
+                  value: port
+            - uuid: c1ce11300fe6410d8c7e423003138bc2
+              name: 'Port {#IFNAME}: receive errors'
+              type: DEPENDENT
+              key: 'udm.if.inerr[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: /s
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.2.1.2.2.1.14.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+              master_item:
+                key: udm.walk.if
+              tags:
+                - tag: component
+                  value: port
+            - uuid: b823bd902f1b4ce087e326d904d41c3d
+              name: 'Port {#IFNAME}: packets received'
+              type: DEPENDENT
+              key: 'udm.if.inpkts[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: /s
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.2.1.31.1.1.1.7.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+              master_item:
+                key: udm.walk.if
+              tags:
+                - tag: component
+                  value: port
+            - uuid: 8db9c817303b4ab18906c9dbbcbd3a67
+              name: 'Port {#IFNAME}: received'
+              type: DEPENDENT
+              key: 'udm.if.in[{#SNMPINDEX}]'
+              units: bps
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.2.1.31.1.1.1.6.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+                - type: MULTIPLIER
+                  parameters:
+                    - '8'
+              master_item:
+                key: udm.walk.if
+              tags:
+                - tag: component
+                  value: port
+            - uuid: 715e6d8d3a6749e3affb9e1ff583101b
+              name: 'Port {#IFNAME}: send drops'
+              type: DEPENDENT
+              key: 'udm.if.outdrop[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: /s
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.2.1.2.2.1.19.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+              master_item:
+                key: udm.walk.if
+              tags:
+                - tag: component
+                  value: port
+            - uuid: 89dd064e7020422f820b79907a2e4d6d
+              name: 'Port {#IFNAME}: send errors'
+              type: DEPENDENT
+              key: 'udm.if.outerr[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: /s
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.2.1.2.2.1.20.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+              master_item:
+                key: udm.walk.if
+              tags:
+                - tag: component
+                  value: port
+            - uuid: 033fe2dfe25740daa9685374879ccbe2
+              name: 'Port {#IFNAME}: packets sent'
+              type: DEPENDENT
+              key: 'udm.if.outpkts[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: /s
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.2.1.31.1.1.1.11.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+              master_item:
+                key: udm.walk.if
+              tags:
+                - tag: component
+                  value: port
+            - uuid: 36c441ff5a7540d9adc471e03b81b5d0
+              name: 'Port {#IFNAME}: sent'
+              type: DEPENDENT
+              key: 'udm.if.out[{#SNMPINDEX}]'
+              units: bps
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.2.1.31.1.1.1.10.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+                - type: MULTIPLIER
+                  parameters:
+                    - '8'
+              master_item:
+                key: udm.walk.if
+              tags:
+                - tag: component
+                  value: port
+            - uuid: 4e585b1944f14bdbae6793f7fa0fef61
+              name: 'Port {#IFNAME}: link speed'
+              type: DEPENDENT
+              key: 'udm.if.speed[{#SNMPINDEX}]'
+              units: bps
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.2.1.31.1.1.1.15.{#SNMPINDEX}'
+                    - '0'
+                - type: MULTIPLIER
+                  parameters:
+                    - '1000000'
+              master_item:
+                key: udm.walk.if
+              tags:
+                - tag: component
+                  value: port
+            - uuid: c27732aff9524b97addbe9714079b1ba
+              name: 'Port {#IFNAME}: status (1 = up)'
+              type: DEPENDENT
+              key: 'udm.if.status[{#SNMPINDEX}]'
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.2.1.2.2.1.8.{#SNMPINDEX}'
+                    - '0'
+              master_item:
+                key: udm.walk.if
+              tags:
+                - tag: component
+                  value: port
+          master_item:
+            key: udm.walk.if
+          preprocessing:
+            - type: SNMP_WALK_TO_JSON
+              parameters:
+                - '{#IFNAME}'
+                - 1.3.6.1.2.1.31.1.1.1.1
+                - '0'
+        - uuid: 8f5f2f22d75d45a1bab90767058b8f6a
+          name: 'Temperature sensors'
+          type: DEPENDENT
+          key: udm.temp.discovery
+          filter:
+            conditions:
+              - macro: '{#VALUE}'
+                value: '{$UDM.SENSOR.NOT_MATCHES}'
+                operator: NOT_MATCHES_REGEX
+          lifetime_type: DELETE_NEVER
+          enabled_lifetime_type: DISABLE_NEVER
+          item_prototypes:
+            - uuid: dbb701a928fd481586d791547ebfc019
+              name: 'Temperature {#SNMPINDEX}: {#SENSOR}'
+              type: DEPENDENT
+              key: 'udm.temp[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: °C
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.2021.13.16.2.1.3.{#SNMPINDEX}'
+                    - '0'
+                - type: MULTIPLIER
+                  parameters:
+                    - '0.001'
+              master_item:
+                key: udm.walk.system
+              tags:
+                - tag: component
+                  value: temperature
+              trigger_prototypes:
+                - uuid: 7fcacd02e51a458cb932abc571851b67
+                  expression: 'min(/Ubiquiti UniFi Dream Machine Pro Max by SNMP/udm.temp[{#SNMPINDEX}],10m)>{$UDM.TEMP.WARN}'
+                  name: 'UDM: {#SENSOR} above {$UDM.TEMP.WARN} C for 10 minutes'
+                  status: DISABLED
+                  priority: WARNING
+                  tags:
+                    - tag: component
+                      value: health
+          master_item:
+            key: udm.walk.system
+          preprocessing:
+            - type: SNMP_WALK_TO_JSON
+              parameters:
+                - '{#SENSOR}'
+                - 1.3.6.1.4.1.2021.13.16.2.1.2
+                - '0'
+                - '{#VALUE}'
+                - 1.3.6.1.4.1.2021.13.16.2.1.3
+                - '0'
+        - uuid: 46bcdb038ea24728a3e8d79c8754b66c
+          name: Voltages
+          type: DEPENDENT
+          key: udm.volt.discovery
+          filter:
+            conditions:
+              - macro: '{#VALUE}'
+                value: '{$UDM.SENSOR.NOT_MATCHES}'
+                operator: NOT_MATCHES_REGEX
+          lifetime_type: DELETE_NEVER
+          enabled_lifetime_type: DISABLE_NEVER
+          item_prototypes:
+            - uuid: 34d078fc8ea84a8ea08b89fdeefaf718
+              name: 'Voltage: {#SENSOR}'
+              type: DEPENDENT
+              key: 'udm.volt[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: V
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.4.1.2021.13.16.4.1.3.{#SNMPINDEX}'
+                    - '0'
+                - type: MULTIPLIER
+                  parameters:
+                    - '0.001'
+              master_item:
+                key: udm.walk.system
+              tags:
+                - tag: component
+                  value: voltage
+          master_item:
+            key: udm.walk.system
+          preprocessing:
+            - type: SNMP_WALK_TO_JSON
+              parameters:
+                - '{#SENSOR}'
+                - 1.3.6.1.4.1.2021.13.16.4.1.2
+                - '0'
+                - '{#VALUE}'
+                - 1.3.6.1.4.1.2021.13.16.4.1.3
+                - '0'
+      macros:
+        - macro: '{$UDM.CPU.CORES}'
+          value: '4'
+          description: 'Processor cores. 4 on the UDM Pro Max, UDM Pro and UDM SE.'
+        - macro: '{$UDM.CPU.WARN}'
+          value: '90'
+          description: 'CPU warning, % for 10 minutes.'
+        - macro: '{$UDM.DISK.MATCHES}'
+          value: ^(sda|boot)$
+          description: 'Storage devices: sda is the internal SSD, boot is the built-in flash.'
+        - macro: '{$UDM.IF.MATCHES}'
+          value: '^(eth[0-9]+|br0)$'
+          description: 'Ports to collect.'
+        - macro: '{$UDM.MEM.WARN}'
+          value: '85'
+          description: 'Memory warning, % for 10 minutes.'
+        - macro: '{$UDM.SENSOR.NOT_MATCHES}'
+          value: ^0$
+          description: 'Sensors reading 0 when first found are not connected and are skipped.'
+        - macro: '{$UDM.TEMP.WARN}'
+          value: '90'
+          description: 'Temperature warning in C for 10 minutes.'

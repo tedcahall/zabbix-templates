@@ -1,0 +1,669 @@
+zabbix_export:
+  version: '8.0'
+  template_groups:
+    - uuid: 36bff6c29af64692839d077febfc7079
+      name: 'Templates/Network devices'
+  templates:
+    - uuid: cf564c6621994d2787592d69882c9760
+      template: 'Ubiquiti UniFi Switch USW by SNMP'
+      name: 'Ubiquiti UniFi Switch USW by SNMP'
+      description: |
+        UniFi switches (USW) by SNMP v3 or v2c. No scripts.
+        CPU by type of work, memory, load, learned addresses, and every port with 64-bit counters: traffic, packets, broadcasts, multicasts, errors, drops, status and speed, using the port names set in UniFi.
+        Tested on USW Pro HD 24 and USW Pro XG 8 PoE, firmware 7.6.11, with Zabbix 8.0. These switches do not publish temperature, fan, PoE or SFP module readings over SNMP; the UniFi API has them.
+        Triggers come disabled: check the limits in the macros, then enable the ones you want.
+      groups:
+        - name: 'Templates/Network devices'
+      items:
+        - uuid: 5eeb04867acd495a96036d0909c36d95
+          name: 'CPU: waiting for storage'
+          type: DEPENDENT
+          key: usw.cpu.iowait
+          value_type: FLOAT
+          units: '%'
+          description: 'Share of the processor, from the UCD-SNMP-MIB tick counters.'
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.2021.11.54.0
+                - '0'
+            - type: CHANGE_PER_SECOND
+            - type: JAVASCRIPT
+              parameters:
+                - 'return Math.min(100, value / {$USW.CPU.CORES});'
+          master_item:
+            key: usw.walk.system
+          tags:
+            - tag: component
+              value: cpu
+        - uuid: b33e278893974f2bbbf5a59c97dd32f1
+          name: 'CPU: low-priority programs'
+          type: DEPENDENT
+          key: usw.cpu.nice
+          value_type: FLOAT
+          units: '%'
+          description: 'Share of the processor, from the UCD-SNMP-MIB tick counters.'
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.2021.11.51.0
+                - '0'
+            - type: CHANGE_PER_SECOND
+            - type: JAVASCRIPT
+              parameters:
+                - 'return Math.min(100, value / {$USW.CPU.CORES});'
+          master_item:
+            key: usw.walk.system
+          tags:
+            - tag: component
+              value: cpu
+        - uuid: 25b511c58f00466fae8ba1d57adafa05
+          name: 'CPU: network interrupts'
+          type: DEPENDENT
+          key: usw.cpu.softirq
+          value_type: FLOAT
+          units: '%'
+          description: 'Share of the processor, from the UCD-SNMP-MIB tick counters.'
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.2021.11.61.0
+                - '0'
+            - type: CHANGE_PER_SECOND
+            - type: JAVASCRIPT
+              parameters:
+                - 'return Math.min(100, value / {$USW.CPU.CORES});'
+          master_item:
+            key: usw.walk.system
+          tags:
+            - tag: component
+              value: cpu
+        - uuid: 95716bb64c0c4c8cb1d01d4bdd21e2cf
+          name: 'CPU: system'
+          type: DEPENDENT
+          key: usw.cpu.system
+          value_type: FLOAT
+          units: '%'
+          description: 'Share of the processor, from the UCD-SNMP-MIB tick counters.'
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.2021.11.52.0
+                - '0'
+            - type: CHANGE_PER_SECOND
+            - type: JAVASCRIPT
+              parameters:
+                - 'return Math.min(100, value / {$USW.CPU.CORES});'
+          master_item:
+            key: usw.walk.system
+          tags:
+            - tag: component
+              value: cpu
+        - uuid: 02b3e84f25c245028115e598c94dbe4d
+          name: 'CPU: user programs'
+          type: DEPENDENT
+          key: usw.cpu.user
+          value_type: FLOAT
+          units: '%'
+          description: 'Share of the processor, from the UCD-SNMP-MIB tick counters.'
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.2021.11.50.0
+                - '0'
+            - type: CHANGE_PER_SECOND
+            - type: JAVASCRIPT
+              parameters:
+                - 'return Math.min(100, value / {$USW.CPU.CORES});'
+          master_item:
+            key: usw.walk.system
+          tags:
+            - tag: component
+              value: cpu
+        - uuid: 10a859589793450c9ffd4f0e5361e693
+          name: 'CPU: total used'
+          type: DEPENDENT
+          key: usw.cpu.util
+          value_type: FLOAT
+          units: '%'
+          description: '100 minus idle.'
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.2021.11.53.0
+                - '0'
+            - type: CHANGE_PER_SECOND
+            - type: JAVASCRIPT
+              parameters:
+                - 'return Math.max(0, Math.min(100, 100 - value / {$USW.CPU.CORES}));'
+          master_item:
+            key: usw.walk.system
+          tags:
+            - tag: component
+              value: cpu
+          triggers:
+            - uuid: ecc4df3315ab4fc694b5070fe5e835b0
+              expression: 'min(/Ubiquiti UniFi Switch USW by SNMP/usw.cpu.util,10m)>{$USW.CPU.WARN}'
+              name: 'USW: CPU above {$USW.CPU.WARN}% for 10 minutes'
+              status: DISABLED
+              priority: WARNING
+              tags:
+                - tag: component
+                  value: health
+        - uuid: 27e3a04d1e634df48e9666e2d445e205
+          name: 'Context switches per second'
+          type: DEPENDENT
+          key: usw.ctxt
+          value_type: FLOAT
+          units: /s
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.2021.11.60.0
+                - '0'
+            - type: CHANGE_PER_SECOND
+          master_item:
+            key: usw.walk.system
+          tags:
+            - tag: component
+              value: cpu
+        - uuid: b46e0f9b193f425c9f24946535353268
+          name: 'Device addresses learned'
+          type: DEPENDENT
+          key: usw.fdb.count
+          description: 'MAC addresses in the switch''s forwarding table.'
+          preprocessing:
+            - type: JAVASCRIPT
+              parameters:
+                - 'var m = value.match(/^\S+ = INTEGER: [1-9]\d*\s*$/gm) || value.match(/^\S*17\.7\.1\.2\.2\.1\.2\.\S+ = .*[1-9]\d*\s*$/gm); return m ? m.length : 0;'
+          master_item:
+            key: usw.walk.fdb
+          tags:
+            - tag: component
+              value: ports
+        - uuid: e9762fc00e7e4f6d98f89fa4d6ba4b70
+          name: 'Interrupts per second'
+          type: DEPENDENT
+          key: usw.interrupts
+          value_type: FLOAT
+          units: /s
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.2021.11.59.0
+                - '0'
+            - type: CHANGE_PER_SECOND
+          master_item:
+            key: usw.walk.system
+          tags:
+            - tag: component
+              value: cpu
+        - uuid: ef2904c1adeb4eafa445d0908594d255
+          name: 'Load average, 1 min'
+          type: DEPENDENT
+          key: usw.load1
+          value_type: FLOAT
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.2021.10.1.3.1
+                - '0'
+          master_item:
+            key: usw.walk.system
+          tags:
+            - tag: component
+              value: cpu
+        - uuid: 68124935a553469fa91572aa4e17bac0
+          name: 'Load average, 5 min'
+          type: DEPENDENT
+          key: usw.load5
+          value_type: FLOAT
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.2021.10.1.3.2
+                - '0'
+          master_item:
+            key: usw.walk.system
+          tags:
+            - tag: component
+              value: cpu
+        - uuid: 982c9246a2d04b23bafc3671b4643189
+          name: 'Load average, 15 min'
+          type: DEPENDENT
+          key: usw.load15
+          value_type: FLOAT
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.2021.10.1.3.3
+                - '0'
+          master_item:
+            key: usw.walk.system
+          tags:
+            - tag: component
+              value: cpu
+        - uuid: be2f0c96bc1141bc9ab540e32b8268af
+          name: 'Memory: buffers'
+          type: DEPENDENT
+          key: usw.mem.buffers
+          units: B
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.2021.4.14.0
+                - '0'
+            - type: MULTIPLIER
+              parameters:
+                - '1024'
+          master_item:
+            key: usw.walk.system
+          tags:
+            - tag: component
+              value: memory
+        - uuid: c6d101e4ff8343ab8220dcdc0bfdd5bf
+          name: 'Memory: cached'
+          type: DEPENDENT
+          key: usw.mem.cached
+          units: B
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.2021.4.15.0
+                - '0'
+            - type: MULTIPLIER
+              parameters:
+                - '1024'
+          master_item:
+            key: usw.walk.system
+          tags:
+            - tag: component
+              value: memory
+        - uuid: 84fc2d210e184c00ad830605d77964bb
+          name: 'Memory: free'
+          type: DEPENDENT
+          key: usw.mem.free
+          units: B
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.2021.4.6.0
+                - '0'
+            - type: MULTIPLIER
+              parameters:
+                - '1024'
+          master_item:
+            key: usw.walk.system
+          tags:
+            - tag: component
+              value: memory
+        - uuid: 0a5131e8b36e4da4bc673e32d6819df4
+          name: 'Memory: total'
+          type: DEPENDENT
+          key: usw.mem.total
+          units: B
+          preprocessing:
+            - type: SNMP_WALK_VALUE
+              parameters:
+                - 1.3.6.1.4.1.2021.4.5.0
+                - '0'
+            - type: MULTIPLIER
+              parameters:
+                - '1024'
+          master_item:
+            key: usw.walk.system
+          tags:
+            - tag: component
+              value: memory
+        - uuid: 7458e858cfc0436bab734039c6b7a07a
+          name: 'Memory: used'
+          type: CALCULATED
+          key: usw.mem.util
+          value_type: FLOAT
+          units: '%'
+          params: '100*(last(//usw.mem.total)-last(//usw.mem.free)-last(//usw.mem.cached)-last(//usw.mem.buffers))/last(//usw.mem.total)'
+          description: 'Without cache and buffers. UniFi counts slightly differently and shows a few percent more.'
+          tags:
+            - tag: component
+              value: memory
+          triggers:
+            - uuid: 6fba56dd745b4fa5ba2ebc837743ced4
+              expression: 'min(/Ubiquiti UniFi Switch USW by SNMP/usw.mem.util,10m)>{$USW.MEM.WARN}'
+              name: 'USW: memory above {$USW.MEM.WARN}% for 10 minutes'
+              status: DISABLED
+              priority: WARNING
+              tags:
+                - tag: component
+                  value: health
+        - uuid: ced189e32a494b64b8ca071bd5507511
+          name: 'SNMP walk: learned device addresses'
+          type: SNMP_AGENT
+          snmp_oid: 'walk[1.3.6.1.2.1.17.7.1.2.2.1.2]'
+          key: usw.walk.fdb
+          history: '0'
+          value_type: TEXT
+          tags:
+            - tag: component
+              value: raw
+        - uuid: a50355140e0b4c6ca995a0adcefe6379
+          name: 'SNMP walk: ports'
+          type: SNMP_AGENT
+          snmp_oid: 'walk[1.3.6.1.2.1.2.2.1.8,1.3.6.1.2.1.2.2.1.13,1.3.6.1.2.1.2.2.1.14,1.3.6.1.2.1.2.2.1.19,1.3.6.1.2.1.2.2.1.20,1.3.6.1.2.1.31.1.1.1.1,1.3.6.1.2.1.31.1.1.1.6,1.3.6.1.2.1.31.1.1.1.7,1.3.6.1.2.1.31.1.1.1.8,1.3.6.1.2.1.31.1.1.1.9,1.3.6.1.2.1.31.1.1.1.10,1.3.6.1.2.1.31.1.1.1.11,1.3.6.1.2.1.31.1.1.1.12,1.3.6.1.2.1.31.1.1.1.13,1.3.6.1.2.1.31.1.1.1.15,1.3.6.1.2.1.31.1.1.1.18]'
+          key: usw.walk.if
+          history: '0'
+          value_type: TEXT
+          tags:
+            - tag: component
+              value: raw
+        - uuid: 25258bcb6c90430b8ac446e2d8051cad
+          name: 'SNMP walk: CPU, memory, load'
+          type: SNMP_AGENT
+          snmp_oid: 'walk[1.3.6.1.4.1.2021.4,1.3.6.1.4.1.2021.10.1.3,1.3.6.1.4.1.2021.11]'
+          key: usw.walk.system
+          history: '0'
+          value_type: TEXT
+          tags:
+            - tag: component
+              value: raw
+      discovery_rules:
+        - uuid: 20b5cf0c4cc04f8cab30eec6af3a8fd7
+          name: Ports
+          type: DEPENDENT
+          key: usw.port.discovery
+          filter:
+            conditions:
+              - macro: '{#PORT}'
+                value: '{$USW.PORT.MATCHES}'
+          lifetime_type: DELETE_NEVER
+          enabled_lifetime_type: DISABLE_NEVER
+          item_prototypes:
+            - uuid: 37da98c70d6c4f46bace0b82231912de
+              name: '{#PORT}: receive errors since restart'
+              type: DEPENDENT
+              key: 'usw.port.errtotal[{#SNMPINDEX}]'
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.2.1.2.2.1.14.{#SNMPINDEX}'
+                    - '0'
+              master_item:
+                key: usw.walk.if
+              tags:
+                - tag: component
+                  value: port
+            - uuid: 29e25bf1746b4005b80eb45a6aa2778d
+              name: '{#PORT}: broadcasts received'
+              type: DEPENDENT
+              key: 'usw.port.inbcast[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: /s
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.2.1.31.1.1.1.9.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+              master_item:
+                key: usw.walk.if
+              tags:
+                - tag: component
+                  value: port
+            - uuid: 7d4ebb08313b41b9be636a509efe99f3
+              name: '{#PORT}: receive drops'
+              type: DEPENDENT
+              key: 'usw.port.indrop[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: /s
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.2.1.2.2.1.13.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+              master_item:
+                key: usw.walk.if
+              tags:
+                - tag: component
+                  value: port
+            - uuid: d4d7fa72097a4e9396adfe68165166c6
+              name: '{#PORT}: receive errors'
+              type: DEPENDENT
+              key: 'usw.port.inerr[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: /s
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.2.1.2.2.1.14.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+              master_item:
+                key: usw.walk.if
+              tags:
+                - tag: component
+                  value: port
+              trigger_prototypes:
+                - uuid: 4451bba4c34644539e264b9a9d47bcc5
+                  expression: 'min(/Ubiquiti UniFi Switch USW by SNMP/usw.port.inerr[{#SNMPINDEX}],10m)>{$USW.ERR.WARN}'
+                  name: 'USW {#PORT}: receive errors above {$USW.ERR.WARN} per second for 10 minutes'
+                  status: DISABLED
+                  priority: WARNING
+                  tags:
+                    - tag: component
+                      value: health
+            - uuid: 605588db50c249cbb1f69abbd5d27807
+              name: '{#PORT}: multicasts received'
+              type: DEPENDENT
+              key: 'usw.port.inmcast[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: /s
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.2.1.31.1.1.1.8.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+              master_item:
+                key: usw.walk.if
+              tags:
+                - tag: component
+                  value: port
+            - uuid: 63a26ab9410840f3af4fabf5f71b3f38
+              name: '{#PORT}: packets received'
+              type: DEPENDENT
+              key: 'usw.port.inpkts[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: /s
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.2.1.31.1.1.1.7.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+              master_item:
+                key: usw.walk.if
+              tags:
+                - tag: component
+                  value: port
+            - uuid: 6df9bd542a7d433690f61a9412b6f6f8
+              name: '{#PORT}: received'
+              type: DEPENDENT
+              key: 'usw.port.in[{#SNMPINDEX}]'
+              units: bps
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.2.1.31.1.1.1.6.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+                - type: MULTIPLIER
+                  parameters:
+                    - '8'
+              master_item:
+                key: usw.walk.if
+              tags:
+                - tag: component
+                  value: port
+            - uuid: 6ddf370d174c429c8f7c1154cdcf05e4
+              name: '{#PORT}: broadcasts sent'
+              type: DEPENDENT
+              key: 'usw.port.outbcast[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: /s
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.2.1.31.1.1.1.13.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+              master_item:
+                key: usw.walk.if
+              tags:
+                - tag: component
+                  value: port
+            - uuid: 52f97315e53f4308b9d44e00b71de251
+              name: '{#PORT}: send drops'
+              type: DEPENDENT
+              key: 'usw.port.outdrop[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: /s
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.2.1.2.2.1.19.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+              master_item:
+                key: usw.walk.if
+              tags:
+                - tag: component
+                  value: port
+            - uuid: 75e6357ed55d4c99b8df1605f9347a90
+              name: '{#PORT}: send errors'
+              type: DEPENDENT
+              key: 'usw.port.outerr[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: /s
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.2.1.2.2.1.20.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+              master_item:
+                key: usw.walk.if
+              tags:
+                - tag: component
+                  value: port
+            - uuid: b4497f5465184c0a8654bb0d3a28c35f
+              name: '{#PORT}: multicasts sent'
+              type: DEPENDENT
+              key: 'usw.port.outmcast[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: /s
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.2.1.31.1.1.1.12.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+              master_item:
+                key: usw.walk.if
+              tags:
+                - tag: component
+                  value: port
+            - uuid: 38ef6af917994aff8b19cc42a054d3b8
+              name: '{#PORT}: packets sent'
+              type: DEPENDENT
+              key: 'usw.port.outpkts[{#SNMPINDEX}]'
+              value_type: FLOAT
+              units: /s
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.2.1.31.1.1.1.11.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+              master_item:
+                key: usw.walk.if
+              tags:
+                - tag: component
+                  value: port
+            - uuid: 2d12d7dcae1b4be99d71234452f9fc89
+              name: '{#PORT}: sent'
+              type: DEPENDENT
+              key: 'usw.port.out[{#SNMPINDEX}]'
+              units: bps
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.2.1.31.1.1.1.10.{#SNMPINDEX}'
+                    - '0'
+                - type: CHANGE_PER_SECOND
+                - type: MULTIPLIER
+                  parameters:
+                    - '8'
+              master_item:
+                key: usw.walk.if
+              tags:
+                - tag: component
+                  value: port
+            - uuid: d39ba4e27f494420a034ecbe681551c4
+              name: '{#PORT}: link speed'
+              type: DEPENDENT
+              key: 'usw.port.speed[{#SNMPINDEX}]'
+              units: bps
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.2.1.31.1.1.1.15.{#SNMPINDEX}'
+                    - '0'
+                - type: MULTIPLIER
+                  parameters:
+                    - '1000000'
+              master_item:
+                key: usw.walk.if
+              tags:
+                - tag: component
+                  value: port
+            - uuid: 3e9c65b4eed540208f68e9c85d0bd6b6
+              name: '{#PORT}: status (1 = up, 2 = down)'
+              type: DEPENDENT
+              key: 'usw.port.status[{#SNMPINDEX}]'
+              preprocessing:
+                - type: SNMP_WALK_VALUE
+                  parameters:
+                    - '1.3.6.1.2.1.2.2.1.8.{#SNMPINDEX}'
+                    - '0'
+              master_item:
+                key: usw.walk.if
+              tags:
+                - tag: component
+                  value: port
+          master_item:
+            key: usw.walk.if
+          preprocessing:
+            - type: SNMP_WALK_TO_JSON
+              parameters:
+                - '{#IFNAME}'
+                - 1.3.6.1.2.1.31.1.1.1.1
+                - '0'
+                - '{#PORT}'
+                - 1.3.6.1.2.1.31.1.1.1.18
+                - '0'
+      macros:
+        - macro: '{$USW.CPU.CORES}'
+          value: '1'
+          description: 'Processor cores reported by the switch.'
+        - macro: '{$USW.CPU.WARN}'
+          value: '90'
+          description: 'CPU warning, % for 10 minutes.'
+        - macro: '{$USW.ERR.WARN}'
+          value: '1'
+          description: 'Errors per second on a port for 10 minutes.'
+        - macro: '{$USW.MEM.WARN}'
+          value: '85'
+          description: 'Memory warning, % for 10 minutes.'
+        - macro: '{$USW.PORT.MATCHES}'
+          value: '.*'
+          description: 'Ports to collect, by name.'
